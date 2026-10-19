@@ -283,7 +283,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
    */
   public function chat(Request $request): Response {
     $body = $this->decodeJsonBody($request);
-    $session = $this->loadSession($body);
+    $session = $this->loadSession($body, 'update');
     if (!$session instanceof ContentCreationSessionInterface) {
       throw new ActionException('invalid_request', 'The editorial session does not support drafting.', 400);
     }
@@ -792,7 +792,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
       );
     }
 
-    $session = $this->loadSession($body);
+    $session = $this->loadSession($body, 'update');
     $session->set(static::TONE_FIELD, $toneId);
     $session->save();
 
@@ -818,7 +818,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
     $body = $this->decodeJsonBody($request);
     $templateId = (string) ($body['template'] ?? '');
 
-    $session = $this->loadSession($body);
+    $session = $this->loadSession($body, 'update');
     $session->set(static::TEMPLATE_FIELD, $templateId !== '' ? $templateId : NULL);
 
     $violations = $session->get(static::TEMPLATE_FIELD)->validate();
@@ -852,7 +852,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
   public function addDocument(Request $request): array {
     $params = $request->query->all();
     $repository = $this->resolveDocumentRepository($params['category'] ?? '');
-    $session = $this->loadSession($params);
+    $session = $this->loadSession($params, 'update');
 
     // Drop any path component, as core does for Content-Disposition names.
     $filename = basename($params['filename'] ?? '');
@@ -944,7 +944,9 @@ class DraftingPlugin extends AiAssistantPluginBase {
   private function resolveDocumentRequest(Request $request): array {
     $body = $this->decodeJsonBody($request);
     $repository = $this->resolveDocumentRepository($body['category'] ?? '');
-    $session = $this->loadSession($body);
+    // Both callers, removeDocument() and extractDocument(), change the
+    // session's documents, so 'update' is right for either.
+    $session = $this->loadSession($body, 'update');
     $documentId = (string) ($body['documentId'] ?? '');
 
     if ($documentId === '') {
