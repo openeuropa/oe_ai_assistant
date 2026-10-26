@@ -56,3 +56,5 @@ services:
   Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore: {}
   Drupal\ai_neuron\Chat\History\ContextualMessageStoreInterface: '@Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore'
   NeuronAI\Chat\History\MessageStoreInterface: '@Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore'
+
+  Drupal\oe_ai_assistant\Hook\SessionAccessQueryAlterInterface: '@Drupal\oe_ai_assistant\Hook\OeAiAssistantHooks'
