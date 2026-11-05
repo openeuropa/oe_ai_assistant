@@ -20,6 +20,7 @@ use Drupal\oe_ai_assistant\Service\Drafting\DocumentRepositoryInterface;
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
 use Drupal\oe_ai_assistant\Exception\DraftingTemplateException;
 use Drupal\oe_ai_assistant\Exception\DraftingToneException;
+use Drupal\oe_ai_assistant\Service\Drafting\PublishableAssetRepository;
 use Drupal\oe_ai_assistant\Plugin\AiAssistantPluginBase;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\AmendDraftNeuronTool;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\RequestDraftNeuronTool;
@@ -104,6 +105,13 @@ class DraftingPlugin extends AiAssistantPluginBase {
   protected DocumentRepositoryInterface $contextDocumentRepository;
 
   /**
+   * The publishable asset repository.
+   *
+   * @var \Drupal\oe_ai_assistant\Service\Drafting\PublishableAssetRepository
+   */
+  protected PublishableAssetRepository $publishableAssetRepository;
+
+  /**
    * The input stream file writer, which stages raw upload bodies.
    *
    * @var \Drupal\file\Upload\InputStreamFileWriterInterface
@@ -146,6 +154,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
     $instance->persistence = $container->get(PersistenceInterface::class);
     $instance->aiEditorialContext = $container->get(AiEditorialContextInterface::class);
     $instance->contextDocumentRepository = $container->get(ContextDocumentRepository::class);
+    $instance->publishableAssetRepository = $container->get(PublishableAssetRepository::class);
     $instance->inputStreamFileWriter = $container->get(InputStreamFileWriterInterface::class);
     $instance->draftAssembler = $container->get(DraftAssemblerInterface::class);
     $instance->previewRenderer = $container->get(PreviewRendererInterface::class);
@@ -970,6 +979,10 @@ class DraftingPlugin extends AiAssistantPluginBase {
   private function resolveDocumentRepository(string $category): DocumentRepositoryInterface {
     if ($category === ContextDocumentRepository::CATEGORY) {
       return $this->contextDocumentRepository;
+    }
+
+    if ($category === PublishableAssetRepository::CATEGORY) {
+      return $this->publishableAssetRepository;
     }
 
     throw new ActionException(
