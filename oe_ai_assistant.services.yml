@@ -31,6 +31,7 @@ services:
   Drupal\oe_ai_assistant\Service\AiEditorialContextInterface: '@Drupal\oe_ai_assistant\Service\AiEditorialContext'
 
   Drupal\oe_ai_assistant\Service\Drafting\ContextDocumentRepository: {}
+  Drupal\oe_ai_assistant\Service\Drafting\PublishableAssetRepository: {}
 
   Drupal\oe_ai_assistant\Service\TextFormatResolver: {}
 
