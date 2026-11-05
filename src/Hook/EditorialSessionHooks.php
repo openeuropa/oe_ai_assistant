@@ -12,6 +12,7 @@ use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSession;
 use Drupal\oe_ai_assistant\Service\Drafting\ContextDocumentRepository;
 use Drupal\oe_ai_assistant\Service\Drafting\DocumentRepositoryInterface;
+use Drupal\oe_ai_assistant\Service\Drafting\PublishableAssetRepository;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -24,6 +25,7 @@ final class EditorialSessionHooks {
   public function __construct(
     #[Autowire(service: ContextDocumentRepository::class)]
     private readonly DocumentRepositoryInterface $contextDocumentRepository,
+    private readonly PublishableAssetRepository $publishableAssetRepository,
   ) {}
 
   /**
@@ -215,6 +217,19 @@ final class EditorialSessionHooks {
     assert($entity instanceof AiEditorialSessionInterface);
 
     $entity->deleteActivity();
+  }
+
+  /**
+   * Implements hook_ai_editorial_session_delete().
+   *
+   * Removes the private publishable assets of the deleted session, together
+   * with their managed files.
+   */
+  #[Hook('ai_editorial_session_delete')]
+  public function deleteSessionPublishableAssets(EntityInterface $entity): void {
+    assert($entity instanceof AiEditorialSessionInterface);
+
+    $this->publishableAssetRepository->deleteForSession($entity);
   }
 
 }
