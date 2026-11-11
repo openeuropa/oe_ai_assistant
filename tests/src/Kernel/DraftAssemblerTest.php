@@ -47,6 +47,7 @@ class DraftAssemblerTest extends KernelTestBase {
     'ai',
     'ai_neuron',
     'oe_ai_assistant',
+    'schema_api',
     'state_machine',
     'document_loader',
     'document_loader_tika',
