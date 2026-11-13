@@ -196,14 +196,24 @@ describe("useDraftingDocuments", () => {
     ]);
   });
 
-  it("keeps publishable assets disabled when only context documents are enabled", async () => {
+  it("does not load either category when the shared documents gate is disabled", async () => {
+    setConfig({
+      userId: "editor",
+      sessionId: "session-42",
+      pluginConfig: {
+        drafting: {
+          documents: {
+            enabled: false,
+            extensions: { context: ["txt"], publishable: ["jpg"] },
+          },
+        },
+      },
+    });
     const { useDraftingDocuments } = await loadHook();
-    const assets = useDraftingDocuments("publishable");
-    await flushAsync();
 
-    expect(assets.enabled).toBe(false);
-    expect(assets.extensions).toEqual([]);
-    expect(assets.isLoading).toBe(false);
+    expect(useDraftingDocuments().enabled).toBe(false);
+    expect(useDraftingDocuments("publishable").enabled).toBe(false);
+    await flushAsync();
     expect(apiMocks.listDraftingDocuments).not.toHaveBeenCalled();
   });
 
@@ -213,8 +223,10 @@ describe("useDraftingDocuments", () => {
       sessionId: "session-42",
       pluginConfig: {
         drafting: {
-          documents: { enabled: false, extensions: ["txt"] },
-          publishableAssets: { enabled: true, extensions: ["jpg", "pdf"] },
+          documents: {
+            enabled: true,
+            extensions: { context: ["txt"], publishable: ["jpg", "pdf"] },
+          },
         },
       },
     });
