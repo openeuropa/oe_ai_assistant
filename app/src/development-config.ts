@@ -81,22 +81,6 @@ export const developmentConfig = {
           ],
         },
       },
-      publishableAssets: {
-        // Match the default upload field configuration shipped by OEL-4840.
-        // Drupal supplies these extensions from its configured source field.
-        enabled: true,
-        extensions: [
-          "txt",
-          "doc",
-          "docx",
-          "pdf",
-          "md",
-          "png",
-          "jpg",
-          "jpeg",
-          "gif",
-        ],
-      },
     },
   },
 } satisfies AppInitConfig;
