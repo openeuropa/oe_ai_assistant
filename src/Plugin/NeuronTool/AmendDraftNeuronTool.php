@@ -5,26 +5,19 @@ declare(strict_types=1);
 namespace Drupal\oe_ai_assistant\Plugin\NeuronTool;
 
 use Drupal\ai_neuron\Attribute\NeuronTool;
-use Drupal\ai_neuron\Tools\NeuronToolPluginBase;
 use Drupal\ai_neuron\Workflow\NeuronWorkflowManagerInterface;
 use Drupal\Core\Plugin\Context\EntityContextDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
-use Drupal\oe_ai_assistant\Neuron\Tools\WorkflowToolProxy;
-use Drupal\oe_ai_assistant\Neuron\Tools\WorkflowToolInterface;
+use Drupal\oe_ai_assistant\Neuron\Tools\WorkflowNeuronToolBase;
 use NeuronAI\Exceptions\ToolException;
 use NeuronAI\Tools\ArrayProperty;
 use NeuronAI\Tools\PropertyType;
-use NeuronAI\Tools\Tool;
 use NeuronAI\Tools\ToolCall;
 use NeuronAI\Tools\ToolProperty;
 use NeuronAI\Workflow\Workflow;
 
 /**
  * Amends a stored draft and writes the result as a new draft version.
- *
- * An amendment takes minutes, and the editor watches the groups fill in as
- * it is written, so the work lives in the amend_content workflow:
- * WorkflowToolNode runs that instead of executing this tool.
  */
 #[NeuronTool(
   id: AmendDraftNeuronTool::TOOL_ID,
@@ -42,7 +35,7 @@ use NeuronAI\Workflow\Workflow;
     ),
   ],
 )]
-final class AmendDraftNeuronTool extends NeuronToolPluginBase implements WorkflowToolInterface {
+final class AmendDraftNeuronTool extends WorkflowNeuronToolBase {
 
   /**
    * The ID this tool is registered under.
@@ -56,22 +49,6 @@ final class AmendDraftNeuronTool extends NeuronToolPluginBase implements Workflo
     private readonly NeuronWorkflowManagerInterface $workflows,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
-  }
-
-  /**
-   * {@inheritdoc}
-   *
-   * WorkflowToolNode looks this tool up in the registry as a Neuron object,
-   * not as a plugin, so we hand it a WorkflowToolProxy that forwards
-   * workflow() back here.
-   */
-  public function getNeuron(): Tool {
-    return WorkflowToolProxy::make(
-      $this->getPluginId(),
-      $this->description(),
-      $this->properties(),
-      $this,
-    );
   }
 
   /**
