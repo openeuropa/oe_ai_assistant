@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Nodes;
 
-use Drupal\Component\Utility\Crypt;
 use Drupal\Component\Utility\Unicode;
 use Drupal\oe_ai_assistant\Entity\ActivityType;
 use Drupal\oe_ai_assistant\Exception\SchemaRetriesExhaustedException;
@@ -12,10 +11,8 @@ use Drupal\oe_ai_assistant\Neuron\ToolWorkflowInterface;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Events\DraftContentRequestEvent;
 use Drupal\oe_ai_assistant\Utility\DraftVersion;
-use NeuronAI\Agent\Adapters\Events\ActivityStreamEvent;
 use NeuronAI\Agent\Adapters\Events\CustomStreamEvent;
 use NeuronAI\Workflow\Events\StopEvent;
-use NeuronAI\Workflow\Node;
 use NeuronAI\Workflow\WorkflowState;
 
 /**
@@ -24,9 +21,7 @@ use NeuronAI\Workflow\WorkflowState;
  * The editor watches the groups fill in, so this node yields where each one
  * stands as it reaches it.
  */
-final class DraftContentNode extends Node {
-
-  use GroupDraftingTrait;
+final class DraftContentNode extends GroupDraftingNodeBase {
 
   /**
    * The group that carries the title and the summary of the content.
@@ -71,7 +66,7 @@ final class DraftContentNode extends Node {
       'version.' . $callId,
       fn (): string => $resources->session->nextMajorVersion(),
     );
-    $run = $this->runId($version);
+    $run = $this->runId('draft', $version);
     $answers = [];
     $index = 0;
     $failed = '';
@@ -124,12 +119,12 @@ final class DraftContentNode extends Node {
         $fields = $this->recallMemo('group.' . $callId . '.' . $groupId);
 
         if (!is_array($fields)) {
-          yield $this->progress($callId, $group, 'drafting', $index, $total);
+          yield $this->progress('drafting', $callId, $group, 'drafting', $index, $total);
           $fields = $this->draftGroup($resources, $group, $run, $this->task($answers));
           $fields = $this->memoize('group.' . $callId . '.' . $groupId, static fn (): array => $fields);
         }
 
-        yield $this->progress($callId, $group, 'drafted', $index, $total);
+        yield $this->progress('drafting', $callId, $group, 'drafted', $index, $total);
         $progress[$groupId]['status'] = 'drafted';
         $answers[$groupId] = $fields;
         $failed = '';
@@ -208,7 +203,7 @@ final class DraftContentNode extends Node {
       };
 
       if ($failed !== '') {
-        yield $this->progress($callId, ['groupId' => $failed], 'failed', $index, $total);
+        yield $this->progress('drafting', $callId, ['groupId' => $failed], 'failed', $index, $total);
         $progress[$failed]['status'] = 'failed';
         $progress[$failed]['error'] = $message;
       }
@@ -265,63 +260,6 @@ final class DraftContentNode extends Node {
     $state->set(ToolWorkflowInterface::RESULT_KEY, $result);
 
     return new StopEvent();
-  }
-
-  /**
-   * Reports where one group of one draft stands.
-   *
-   * @param string $callId
-   *   The call whose draft this group belongs to.
-   * @param array $group
-   *   The group being drafted, with its id and its label.
-   * @param string $status
-   *   What is happening to it: drafting, drafted or failed.
-   * @param int $index
-   *   Which group of the set this is, counting from one.
-   * @param int $total
-   *   How many groups the draft holds.
-   *
-   * @return \NeuronAI\Agent\Adapters\Events\ActivityStreamEvent
-   *   The progress event.
-   */
-  private function progress(string $callId, array $group, string $status, int $index, int $total): ActivityStreamEvent {
-    $groupId = (string) $group['groupId'];
-
-    // Two drafts of one reply write the same groups, and the card replaces
-    // the row whose id the event carries. An id built from the group alone
-    // would give both drafts one set of rows, and the second draft would
-    // reset the rows the first one filled. So the id names the call too.
-    return new ActivityStreamEvent(
-      id: sprintf('draft:%s.%s', $callId, $groupId),
-      type: 'drafting',
-      data: [
-        'callId' => $callId,
-        'group' => $groupId,
-        'label' => (string) ($group['label'] ?? $groupId),
-        'status' => $status,
-        'index' => $index,
-        'total' => $total,
-      ],
-    );
-  }
-
-  /**
-   * Names this run, so two attempts at one draft never share a conversation.
-   *
-   * A replayed step drafts the version it took the first time. A name built
-   * from the version alone would point at the drafter thread of the attempt
-   * that failed, and the drafter would answer from that conversation. So a
-   * random segment separates the two, and the version ties the run to the
-   * draft it wrote.
-   *
-   * @param string $version
-   *   The version this run drafts.
-   *
-   * @return string
-   *   The run id, which names the drafter conversations of this run.
-   */
-  private function runId(string $version): string {
-    return sprintf('draft_%s.%s', $version, Crypt::randomBytesBase64(4));
   }
 
   /**

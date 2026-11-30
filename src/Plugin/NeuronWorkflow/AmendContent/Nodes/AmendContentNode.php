@@ -4,19 +4,16 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\AmendContent\Nodes;
 
-use Drupal\Component\Utility\Crypt;
 use Drupal\Component\Utility\Unicode;
 use Drupal\oe_ai_assistant\Entity\ActivityType;
 use Drupal\oe_ai_assistant\Exception\SchemaRetriesExhaustedException;
 use Drupal\oe_ai_assistant\Neuron\ToolWorkflowInterface;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\AmendContent\Events\AmendContentRequestEvent;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources;
-use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Nodes\GroupDraftingTrait;
+use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Nodes\GroupDraftingNodeBase;
 use Drupal\oe_ai_assistant\Utility\DraftVersion;
-use NeuronAI\Agent\Adapters\Events\ActivityStreamEvent;
 use NeuronAI\Agent\Adapters\Events\CustomStreamEvent;
 use NeuronAI\Workflow\Events\StopEvent;
-use NeuronAI\Workflow\Node;
 use NeuronAI\Workflow\WorkflowState;
 
 /**
@@ -28,9 +25,7 @@ use NeuronAI\Workflow\WorkflowState;
  * the same workflow drafting_draft_content uses, seeded with the values the
  * source draft holds for it. A group the call leaves out keeps those values.
  */
-final class AmendContentNode extends Node {
-
-  use GroupDraftingTrait;
+final class AmendContentNode extends GroupDraftingNodeBase {
 
   /**
    * Builds the node.
@@ -60,53 +55,29 @@ final class AmendContentNode extends Node {
     $sourceVersion = DraftVersion::normalize($this->sourceVersion);
     $source = $resources->session->getDraftRun($sourceVersion);
 
-    if ($source === NULL || ($source['fields'] ?? []) === []) {
-      $message = sprintf('Draft %s does not exist in this session.', DraftVersion::normalize($sourceVersion));
-      yield new CustomStreamEvent('amend-failed', [
-        'callId' => $callId,
-        'sourceVersion' => $sourceVersion,
-        'error' => $message,
-      ]);
-
-      $this->recordFailure($resources, $callId, $sourceVersion, $message);
-
-      $state->set(ToolWorkflowInterface::RESULT_KEY, [
-        'error' => $message,
-        'version' => $sourceVersion,
-        'status' => 'failed',
-      ]);
-
-      return new StopEvent();
-    }
-
     // Draft against the schema groups the source draft carries, not the
     // session's current ones: a template edit after the draft shouldn't
-    // change what a revision of that draft asks for. A draft stored before
-    // this key existed falls back to the session's live groups.
-    $groups = (array) ($source['schemaGroups'] ?? $resources->session->getFieldGroups());
+    // change what a revision of that draft asks for.
+    $groups = $source['schemaGroups'] ?? [];
     $availableIds = array_column($groups, 'groupId');
-    $named = array_values(array_filter(
-      array_map('strval', $this->groups),
-      static fn (string $id): bool => $id !== '',
-    ));
-    $targetIds = $named !== [] ? array_intersect($named, $availableIds) : $availableIds;
-    $unknownIds = $named !== [] ? array_diff($named, $availableIds) : [];
+    $targetIds = $this->groups ?: $availableIds;
+    $unknownIds = array_diff($this->groups, $availableIds);
 
-    // Fail on any unknown group ID instead of silently amending only the
-    // known ones.
-    if ($targetIds === [] || $unknownIds !== []) {
-      $message = $targetIds === []
-        ? sprintf(
-          'None of the named groups exist in draft %s. Available groups: %s.',
-          DraftVersion::normalize($sourceVersion),
-          implode(', ', $availableIds),
-        )
-        : sprintf(
-          'Draft %s has no group(s) named %s. Available groups: %s.',
-          DraftVersion::normalize($sourceVersion),
-          implode(', ', $unknownIds),
-          implode(', ', $availableIds),
-        );
+    // Fail the whole call if the source draft is missing or the agent named
+    // a group the draft doesn't have. Amending only the groups we know would
+    // drop part of the editor's request without telling them.
+    $message = match (TRUE) {
+      $source === NULL || $source['fields'] === [] => sprintf('Draft %s does not exist in this session.', $sourceVersion),
+      $unknownIds !== [] => sprintf(
+        'Draft %s has no group(s) named %s. Available groups: %s.',
+        $sourceVersion,
+        implode(', ', $unknownIds),
+        implode(', ', $availableIds),
+      ),
+      default => '',
+    };
+
+    if ($message !== '') {
       yield new CustomStreamEvent('amend-failed', [
         'callId' => $callId,
         'sourceVersion' => $sourceVersion,
@@ -132,9 +103,9 @@ final class AmendContentNode extends Node {
       'version.' . $callId,
       fn (): string => $resources->session->nextMinorVersion($sourceVersion),
     );
-    $run = sprintf('amend_%s.%s', $version, Crypt::randomBytesBase64(4));
-    $context = (array) ($source['context'] ?? []);
-    $fields = (array) ($source['fields'] ?? []);
+    $run = $this->runId('amend', $version);
+    $context = $source['context'];
+    $fields = $source['fields'];
 
     $progress = [];
     foreach ($groups as $group) {
@@ -176,7 +147,7 @@ final class AmendContentNode extends Node {
         $answer = $this->recallMemo('group.' . $callId . '.' . $groupId);
 
         if (!is_array($answer)) {
-          yield $this->progress($callId, $group, 'drafting', $index, $total);
+          yield $this->progress('amending', $callId, $group, 'drafting', $index, $total);
 
           $existing = array_intersect_key($fields, array_flip($group['fieldNames']));
           // The brief is all the drafter gets about the request. It runs on
@@ -191,13 +162,9 @@ final class AmendContentNode extends Node {
           $answer = $this->memoize('group.' . $callId . '.' . $groupId, static fn (): array => $answer);
         }
 
-        foreach ($group['fieldNames'] as $fieldName) {
-          if (array_key_exists($fieldName, $answer)) {
-            $fields[$fieldName] = $answer[$fieldName];
-          }
-        }
+        $fields = array_replace($fields, array_intersect_key($answer, array_flip($group['fieldNames'])));
 
-        yield $this->progress($callId, $group, 'drafted', $index, $total);
+        yield $this->progress('amending', $callId, $group, 'drafted', $index, $total);
         $progress[$groupId]['status'] = 'drafted';
         $failed = '';
       }
@@ -219,7 +186,7 @@ final class AmendContentNode extends Node {
         $resources->session->recordActivity(
           ActivityType::DraftGenerated,
           'Draft %s amended from draft %s.',
-          [DraftVersion::normalize($version), DraftVersion::normalize($sourceVersion)],
+          [$version, $sourceVersion],
         );
 
         return TRUE;
@@ -238,7 +205,7 @@ final class AmendContentNode extends Node {
       ]);
 
       $result = [
-        'draft' => sprintf('Draft %s', DraftVersion::normalize($version)),
+        'draft' => sprintf('Draft %s', $version),
         'version' => $version,
         'amends' => $sourceVersion,
       ];
@@ -259,7 +226,7 @@ final class AmendContentNode extends Node {
       };
 
       if ($failed !== '') {
-        yield $this->progress($callId, ['groupId' => $failed], 'failed', $index, $total);
+        yield $this->progress('amending', $callId, ['groupId' => $failed], 'failed', $index, $total);
         $progress[$failed]['status'] = 'failed';
         $progress[$failed]['error'] = $message;
       }
@@ -320,57 +287,14 @@ final class AmendContentNode extends Node {
    */
   private function recordFailure(DraftContentResources $resources, string $callId, string $sourceVersion, string $message, string $group = ''): void {
     $this->memoize('recorded.' . $callId, function () use ($resources, $sourceVersion, $message, $group): bool {
-      if ($group === '') {
-        $resources->session->recordActivity(
-          ActivityType::DraftFailed,
-          'Amending draft %s failed: %s',
-          [DraftVersion::normalize($sourceVersion), $message],
-        );
-      }
-      else {
-        $resources->session->recordActivity(
-          ActivityType::DraftFailed,
-          'Amending draft %s failed in the "%s" group: %s',
-          [DraftVersion::normalize($sourceVersion), $group, $message],
-        );
-      }
+      $resources->session->recordActivity(
+        ActivityType::DraftFailed,
+        $group === '' ? 'Amending draft %s failed: %s' : 'Amending draft %s failed in the "%s" group: %s',
+        $group === '' ? [$sourceVersion, $message] : [$sourceVersion, $group, $message],
+      );
 
       return TRUE;
     });
-  }
-
-  /**
-   * Reports where one group of this amendment stands.
-   *
-   * @param string $callId
-   *   The call this amendment answers.
-   * @param array $group
-   *   The group being amended, with its id and its label.
-   * @param string $status
-   *   What is happening to it: drafting, drafted or failed.
-   * @param int $index
-   *   Which named group this is, counting from one.
-   * @param int $total
-   *   How many groups this amendment names.
-   *
-   * @return \NeuronAI\Agent\Adapters\Events\ActivityStreamEvent
-   *   The progress event.
-   */
-  private function progress(string $callId, array $group, string $status, int $index, int $total): ActivityStreamEvent {
-    $groupId = (string) $group['groupId'];
-
-    return new ActivityStreamEvent(
-      id: sprintf('amend:%s.%s', $callId, $groupId),
-      type: 'amending',
-      data: [
-        'callId' => $callId,
-        'group' => $groupId,
-        'label' => (string) ($group['label'] ?? $groupId),
-        'status' => $status,
-        'index' => $index,
-        'total' => $total,
-      ],
-    );
   }
 
 }

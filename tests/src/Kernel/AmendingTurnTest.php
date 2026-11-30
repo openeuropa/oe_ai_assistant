@@ -118,43 +118,6 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
-   * A draft stored before schemaGroups existed still amends.
-   */
-  public function testAmendingDraftStoredBeforeSchemaGroupsExistedFallsBackToCurrentGroups(): void {
-    $session = $this->createSession($this->createUser());
-
-    MockAiProvider::reset();
-    $this->enqueueTurn();
-    $this->turn($session, 'Please draft it, go ahead.');
-
-    $this->stripSchemaGroups($session, '1.0');
-    $this->assertArrayNotHasKey('schemaGroups', (array) $session->getDraftRun('1.0'));
-
-    MockAiProvider::reset();
-    $this->enqueueAmend('1.0');
-    $this->turn($session, 'Fix the title.');
-
-    $this->assertSame(
-      ['draft' => 'Draft 1.1', 'version' => '1.1', 'amends' => '1.0'],
-      $session->conversationToolResults()[1]['result'],
-    );
-
-    // T2, S2 and B2 are the amendment's own answers, so the fallback really
-    // did resolve to the session's live groups and both groups were
-    // redrafted against them.
-    $this->assertSame([
-      'title' => [['value' => 'T2']],
-      'field_teaser' => [['value' => 'S2']],
-      'field_content_paragraphs' => [
-        [
-          'field_text_body' => [['value' => '<p>B2</p>']],
-          'type' => [['target_id' => 'text_block']],
-        ],
-      ],
-    ], $session->getDraftContent('1.1')['fields']);
-  }
-
-  /**
    * Two amend calls in one reply each get their own run and their own thread.
    */
   public function testTwoAmendCallsInOneReplyEachGetTheirOwnRun(): void {
@@ -248,7 +211,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
     $results = $session->conversationToolResults();
     $this->assertSame(
       [
-        'error' => 'None of the named groups exist in draft 1.0. Available'
+        'error' => 'Draft 1.0 has no group(s) named no_such_group. Available'
         . ' groups: main_fields, field_content_paragraphs.',
         'version' => '1.0',
         'status' => 'failed',
@@ -340,32 +303,6 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
       $session->conversationToolResults()[0]['result'],
     );
     $this->assertSame([], $session->listDrafts());
-  }
-
-  /**
-   * Rewrites a stored draft row to drop 'schemaGroups'.
-   *
-   * This leaves the row looking like a draft stored before that key existed,
-   * which is what the fallback to the session's live groups is there for.
-   *
-   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
-   *   The session the draft belongs to.
-   * @param string $version
-   *   The version to rewrite.
-   */
-  private function stripSchemaGroups(AiEditorialSessionInterface $session, string $version): void {
-    $rows = \Drupal::entityTypeManager()->getStorage('neuron_message')->loadByProperties([
-      'oe_ai_session' => (int) $session->id(),
-      'thread_id' => $session->draftsThread(),
-      'oe_draft_version' => $version,
-    ]);
-    $row = reset($rows);
-    $content = $row->getContent();
-    $draft = json_decode((string) ($content[0]['content'] ?? ''), TRUE);
-    unset($draft['schemaGroups']);
-    $content[0]['content'] = json_encode($draft, JSON_THROW_ON_ERROR);
-    $row->set('content', json_encode($content, JSON_THROW_ON_ERROR));
-    $row->save();
   }
 
   /**
