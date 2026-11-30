@@ -35,14 +35,15 @@ final class OeAiAssistantHooks implements SessionAccessQueryAlterInterface {
   /**
    * Implements hook_query_ai_editorial_session_access_alter().
    *
-   * Mirrors AiEditorialSessionAccessControlHandler::checkSessionAccess(): the
-   * owner, collaborators via the content_type create permission, and
-   * collaborators with node update access.
+   * This has to grant the same three tiers as
+   * AiEditorialSessionAccessControlHandler::checkSessionAccess(): the owner,
+   * anyone holding the content_type create permission, and anyone with node
+   * update access.
    *
-   * Node access goes through getUpdatableSessionNodeIds() rather than the
-   * 'node_access' query tag: adding that tag to $query from inside this same
-   * alter is a no-op, since Select::preExecute() already fixed the list of
-   * alter hooks to run before this one started.
+   * For that last tier we resolve the node IDs ourselves through
+   * getUpdatableSessionNodeIds(). We can't just add the 'node_access' tag to
+   * $query, because Select::preExecute() fixed the list of alter hooks to run
+   * before calling us, so the tag would be a no-op.
    */
   #[Hook('query_ai_editorial_session_access_alter')]
   public function queryAiEditorialSessionAccessAlter(AlterableInterface $query): void {
@@ -54,8 +55,6 @@ final class OeAiAssistantHooks implements SessionAccessQueryAlterInterface {
       return;
     }
 
-    // 'use oe ai assistant' gates all session access; without it
-    // checkSessionAccess() always forbids, so exclude every row.
     if (!$this->currentUser->hasPermission('use oe ai assistant')) {
       $query->alwaysFalse();
       return;
@@ -70,24 +69,26 @@ final class OeAiAssistantHooks implements SessionAccessQueryAlterInterface {
         $creatable_types[] = $node_type->id();
       }
     }
+    $updatable_nids = $this->getUpdatableSessionNodeIds();
+
+    if ($creatable_types !== [] || $updatable_nids !== []) {
+      $query->leftJoin('ai_editorial_session__node', 'session_node', '%alias.entity_id = base_table.id');
+    }
+
     if ($creatable_types !== []) {
-      // Mirrors checkSessionAccess(): the create-permission fallback only
-      // applies while the session has no node. Testing the joined
-      // node_field_data row rather than the raw node_target_id column is
-      // what makes a deleted node read the same as no node at all: the join
-      // finds no row for a nid that no longer exists, so it comes back NULL
-      // exactly as getNode() does.
+      // As in checkSessionAccess(), the create permission only counts while
+      // the session has no node. We test the joined node_field_data row
+      // rather than session_node.node_target_id so that a reference to a
+      // deleted node reads as no node at all: the join finds nothing for a
+      // nid that is gone, which is what getNode() returns too.
       $query->leftJoin('ai_editorial_session__content_type', 'session_content_type', '%alias.entity_id = base_table.id');
-      $query->leftJoin('ai_editorial_session__node', 'content_type_node', '%alias.entity_id = base_table.id');
-      $query->leftJoin('node_field_data', 'content_type_node_data', '%alias.nid = content_type_node.node_target_id AND %alias.default_langcode = 1');
+      $query->leftJoin('node_field_data', 'content_type_node_data', '%alias.nid = session_node.node_target_id AND %alias.default_langcode = 1');
       $access->condition($query->andConditionGroup()
         ->condition('session_content_type.content_type_target_id', $creatable_types, 'IN')
         ->isNull('content_type_node_data.nid'));
     }
 
-    $updatable_nids = $this->getUpdatableSessionNodeIds();
     if ($updatable_nids !== []) {
-      $query->leftJoin('ai_editorial_session__node', 'session_node', '%alias.entity_id = base_table.id');
       $access->condition('session_node.node_target_id', $updatable_nids, 'IN');
     }
 
@@ -97,15 +98,17 @@ final class OeAiAssistantHooks implements SessionAccessQueryAlterInterface {
   /**
    * Resolves the nodes, among those attached to a session, the user may update.
    *
-   * Built in SQL instead of loading every node and calling ->access() on
-   * each, since this runs once per user per request. The grants subquery is
-   * only added when a module implements hook_node_grants(), otherwise the
-   * node_access table has no update grants and an unconditional join would
-   * match every node; its preExecute() is called directly since a subquery
-   * used only as a condition value never reaches hook_query_node_access_alter()
-   * otherwise. Can't reflect a hook_node_access() implementation that forbids
-   * 'update' outside permissions/grants (e.g. content_moderation) -- accepted
-   * gap, the caller treats this as a fallback tier alongside real checks.
+   * The grants tier is only added when some module implements
+   * hook_node_grants(). Core's query alter bails out when none does, which
+   * would leave the subquery unfiltered and so match every session node. We
+   * call its preExecute() by hand, because a subquery used only as a
+   * condition value is never executed itself and would never reach
+   * hook_query_node_access_alter().
+   *
+   * What this cannot see is a hook_node_access() implementation that forbids
+   * 'update' on top of permissions and grants, content_moderation being the
+   * obvious one. That gap is accepted: the caller uses this as one tier
+   * alongside real access checks.
    *
    * @return array<int,int>
    *   The accessible node IDs.
@@ -202,14 +205,15 @@ final class OeAiAssistantHooks implements SessionAccessQueryAlterInterface {
       ->condition('base_table.host_entity_type', 'ai_editorial_session', '!=');
 
     if ($this->currentUser->hasPermission('administer ai editorial sessions')) {
-      // Every session is accessible; no host_entity_id restriction needed.
+      // A session administrator reaches every session, so these rows need no
+      // host_entity_id restriction.
       $access->condition('base_table.host_entity_type', 'ai_editorial_session');
     }
     else {
-      // A subquery used as a condition value is never itself executed, so
-      // it never runs through hook_query_ai_editorial_session_access_alter.
-      // Calling the alter directly, rather than tagging the subquery, is
-      // what actually scopes it instead of matching every session.
+      // A subquery used as a condition value is never executed on its own,
+      // so tagging it would not get it through
+      // hook_query_ai_editorial_session_access_alter(). We call the alter by
+      // hand, otherwise the subquery would match every session.
       $accessible_sessions = $this->database->select('ai_editorial_session', 'base_table')
         ->fields('base_table', ['id']);
       $this->queryAiEditorialSessionAccessAlter($accessible_sessions);

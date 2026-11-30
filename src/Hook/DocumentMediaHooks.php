@@ -80,16 +80,15 @@ final class DocumentMediaHooks {
     $referenced = $media->get('oe_ai_session')->referencedEntities();
     $session = reset($referenced);
     if (!$session instanceof AiEditorialSessionInterface) {
-      // The session reference is required, but ensure dangling reference
-      // access if forbidden just in case session is removed and media persist.
+      // The session reference is required, so we only get here if a session
+      // was deleted and its documents outlived it. Forbid those rather than
+      // leave them readable by anyone with 'view media'.
       return AccessResult::forbidden('Document has no associated session.')
         ->addCacheableDependency($media);
     }
 
-    $session_operation = $operation === 'view' ? 'view' : 'update';
+    $session_operation = $operation === 'view' || $operation === 'view label' ? 'view' : 'update';
 
-    // Pass TRUE to keep the session's own cacheability instead of just the
-    // media entity's.
     $session_access = $session->access($session_operation, $account, TRUE);
     return AccessResult::forbiddenIf(!$session_access->isAllowed())
       ->inheritCacheability($session_access);
@@ -97,8 +96,6 @@ final class DocumentMediaHooks {
 
   /**
    * Implements hook_query_TAG_alter() for the 'media_access' tag.
-   *
-   * Covers listings; mediaAccess() above only covers single-entity access.
    */
   #[Hook('query_media_access_alter')]
   public function queryMediaAccessAlter(AlterableInterface $query): void {
@@ -120,8 +117,10 @@ final class DocumentMediaHooks {
   /**
    * Implements hook_ENTITY_TYPE_create_access() for media.
    *
-   * Closes the generic /media/add route, which has no session to validate
-   * against.
+   * Context documents are only ever created by the drafting plugin, which
+   * goes straight to the storage and never asks for create access. Forbidding
+   * it here closes the generic routes such as /media/add, where there is no
+   * session to tie the document to.
    */
   #[Hook('media_create_access')]
   public function mediaCreateAccess(AccountInterface $account, array $context, $entity_bundle): AccessResultInterface {
