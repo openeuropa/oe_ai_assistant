@@ -23,8 +23,7 @@ describe("toThreadMessages", () => {
     ]);
   });
 
-  it("maps a drafting_draft_content tool call with a versioned result to args.fields from parsed shape", () => {
-    // Versioned result shape: the parser extracts fields from result.fields.
+  it("maps a drafting_draft_content tool call to a part carrying its raw result", () => {
     const fields = { title: [{ value: "Test Title" }] };
     const versionedResult = { version: "1.0", context: null, fields };
     const input: SessionMessage[] = [
@@ -49,40 +48,9 @@ describe("toThreadMessages", () => {
     const part = (message.content as AnyPart[])[0];
     expect(part.type).toBe("tool-call");
     expect(part.toolName).toBe("drafting_draft_content");
-    // args.fields comes from the parsed shape, not the raw result object.
-    expect(part.args).toEqual({ fields });
+    expect(part.args).toEqual({});
     // result carries the raw value so ToolUI can parse it independently.
     expect(part.result).toEqual(versionedResult);
-  });
-
-  it("maps a drafting_draft_content tool call with a legacy flat result to args.fields", () => {
-    // Legacy shape: a flat object without a numeric version; used as-is.
-    const fields = { title: [{ value: "Legacy Title" }] };
-    const input: SessionMessage[] = [
-      {
-        role: "assistant",
-        content: "",
-        toolCalls: [
-          {
-            type: "function",
-            function: { name: "drafting_draft_content", arguments: "{}" },
-            result: fields,
-          },
-        ],
-      },
-    ];
-
-    const result = toThreadMessages(input);
-
-    expect(result).toHaveLength(1);
-    const [message] = result;
-    if (!message) throw new Error("expected a message");
-    const part = (message.content as AnyPart[])[0];
-    expect(part.type).toBe("tool-call");
-    expect(part.toolName).toBe("drafting_draft_content");
-    // Legacy: parseDraftResult returns fields = the flat object itself.
-    expect(part.args).toEqual({ fields });
-    expect(part.result).toEqual(fields);
   });
 
   it("keeps a part for every drafting call of a reply", () => {
@@ -216,7 +184,7 @@ describe("a save that waits for the editor", () => {
             callId: "call_save",
             function: {
               name: "drafting_save_draft",
-              arguments: '{"version":2}',
+              arguments: '{"version":"2.0"}',
             },
             awaitingDecision: true,
           },
@@ -226,7 +194,7 @@ describe("a save that waits for the editor", () => {
 
     const part = (message?.content as unknown as Record<string, unknown>[])[0];
     expect(part?.["toolCallId"]).toBe("call_save");
-    expect(part?.["args"]).toEqual({ version: 2, awaitingDecision: true });
+    expect(part?.["args"]).toEqual({ version: "2.0", awaitingDecision: true });
     expect(part).not.toHaveProperty("result");
   });
 });

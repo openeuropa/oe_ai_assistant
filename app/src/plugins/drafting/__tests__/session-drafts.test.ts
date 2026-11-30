@@ -4,13 +4,12 @@ import { extractSessionDrafts } from "../session-drafts";
 /** Builds a drafting-tool tool-call part in the assistant-ui shape. */
 function draftPart(
   result: unknown,
-  argsFields?: Record<string, unknown>,
   toolName: "drafting_draft_content" | "amend_draft" = "drafting_draft_content",
 ) {
   return {
     type: "tool-call",
     toolName,
-    args: { fields: argsFields ?? {} },
+    args: {},
     result,
   };
 }
@@ -60,7 +59,6 @@ describe("extractSessionDrafts", () => {
               context: { tone: null, template: null, documents: [] },
               fields: { title: "Amended" },
             },
-            undefined,
             "amend_draft",
           ),
         ],
@@ -92,17 +90,6 @@ describe("extractSessionDrafts", () => {
     expect(drafts[1]?.createdAt).toBeNull();
   });
 
-  it("falls back to args fields when a rehydrated result is empty", () => {
-    const messages = [{ content: [draftPart({}, { title: "From args" })] }];
-
-    const drafts = extractSessionDrafts(messages);
-
-    expect(drafts).toHaveLength(1);
-    expect(drafts[0]?.version).toBeNull();
-    expect(drafts[0]?.label).toBe("Draft");
-    expect(drafts[0]?.fields).toEqual({ title: "From args" });
-  });
-
   it("ignores non-draft tool calls and text parts", () => {
     const messages = [
       {
@@ -123,7 +110,7 @@ describe("extractSessionDrafts", () => {
   });
 
   it("skips draft calls that produced no fields", () => {
-    const messages = [{ content: [draftPart({}, {})] }];
+    const messages = [{ content: [draftPart({ version: "1.0", fields: {} })] }];
 
     expect(extractSessionDrafts(messages)).toEqual([]);
   });

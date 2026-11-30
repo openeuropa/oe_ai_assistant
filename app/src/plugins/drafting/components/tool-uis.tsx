@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { useApprovalDecision } from "../approval-decision";
 import type { DraftRunStatus } from "../draft-result";
 import { parseDraftResult } from "../draft-result";
+import { draftName } from "../draft-version";
 import { readSaveState, type SaveArgs } from "../save-result";
 import { useSavedVersions } from "../saved-versions";
 import { useSessionDrafts } from "../session-drafts";
@@ -239,7 +240,7 @@ export const SaveDraftToolUI = makeAssistantToolUI<SaveArgs, unknown>({
         <ToolCallCard
           icon={Save}
           label={label}
-          detail={`Save Draft ${saved.version} as a new unpublished revision?`}
+          detail={`Save ${draftName(saved.version)} as a new unpublished revision?`}
           status={{ type: "requires-action" }}
         >
           <div className="mt-2 flex gap-2">

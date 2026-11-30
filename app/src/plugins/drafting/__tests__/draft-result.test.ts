@@ -2,7 +2,7 @@
  * Unit tests for the draft result parser.
  *
  * Covers the versioned shape (full, with nulls), a run that failed without a
- * version, the legacy flat map, and degenerate inputs (null, non-object).
+ * version, and degenerate inputs (null, non-object).
  */
 
 import { describe, expect, it } from "vitest";
@@ -98,36 +98,6 @@ describe("parseDraftResult", () => {
     expect(result.context?.tone).toBeNull();
     expect(result.context?.template).toBeNull();
     expect(result.context?.documents).toEqual([]);
-  });
-
-  it("treats a flat object with no version key as a legacy fields map", () => {
-    const raw = {
-      title: [{ value: "Legacy Title" }],
-      body: [{ value: "Legacy body." }],
-    };
-
-    const result = parseDraftResult(raw);
-
-    expect(result.version).toBeNull();
-    expect(result.context).toBeNull();
-    expect(result.fields).toEqual(raw);
-  });
-
-  it("reads a numeric version as that major with no minor, for history predating the major.minor scheme", () => {
-    const raw = {
-      version: 1,
-      fields: { title: [{ value: "Old" }] },
-    };
-
-    const result = parseDraftResult(raw);
-
-    expect(result.version).toBe("1.0");
-    expect(result.context).toEqual({
-      tone: null,
-      template: null,
-      documents: [],
-    });
-    expect(result.fields).toEqual({ title: [{ value: "Old" }] });
   });
 
   it("gives an empty group list to a versioned result that names none", () => {

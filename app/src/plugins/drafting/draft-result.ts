@@ -2,13 +2,9 @@
  * Draft result parser.
  *
  * Normalises the value stored as a draft_content tool-call result into a
- * consistent shape. The backend persists two formats:
- *
- *   - Versioned: `{version, context, fields}` introduced when provenance
- *     tracking was added. The context captures the tone, template, and
- *     documents that were active when the draft was generated.
- *   - Legacy flat: any other object-like value where the object itself is
- *     the fields map.
+ * consistent shape. The backend stores `{version, context, fields}`, where
+ * the context captures the tone, template, and documents that were active
+ * when the draft was generated.
  */
 
 import type { components } from "@/api/schema";
@@ -71,11 +67,11 @@ export interface DraftGroupProgress {
  */
 export type DraftRunStatus = "running" | "drafted" | "failed";
 
-/** Normalized draft result: versioned shape or legacy flat fields map. */
+/** Normalized draft result. */
 export interface ParsedDraftResult {
-  /** "major.minor" version (e.g. "1.1") when detected; null for legacy. */
+  /** "major.minor" version (e.g. "1.1"); null when the result has none. */
   version: string | null;
-  /** Editorial context present in versioned shape; null for legacy. */
+  /** Editorial context of the draft; null when the result has no version. */
   context: DraftContext | null;
   /** The groups the run drafted; empty for a record that stored none. */
   groups: DraftGroupProgress[];
@@ -130,8 +126,8 @@ function normaliseContext(raw: unknown): DraftContext {
 /**
  * Normalises the groups of a stored record.
  *
- * Elements are stored verbatim by the backend. A record written before the
- * groups were stored carries none, and the card then shows no group row.
+ * Elements are stored verbatim by the backend. A stored record or a stream
+ * event without `groups` gives an empty list, so the card shows no group rows.
  */
 function normaliseGroups(raw: unknown): DraftGroupProgress[] {
   if (!Array.isArray(raw)) {
@@ -144,11 +140,9 @@ function normaliseGroups(raw: unknown): DraftGroupProgress[] {
  * Parses a draft_content or amend_draft tool-call result into a normalised
  * shape.
  *
- * A result counts as versioned when it carries a `version`, as a
- * "major.minor" string or as a plain number. A run that wrote no draft has
- * a status and no version, so the status is read next. Anything else
- * object-like is a legacy flat fields map, and null, undefined or a
- * non-object gives empty fields.
+ * A result is a draft when it carries a "major.minor" `version`. A run
+ * that wrote no draft has a status and no version, and gives a failed
+ * result with empty fields. Anything else gives empty fields.
  */
 export function parseDraftResult(result: unknown): ParsedDraftResult {
   const empty = {
@@ -163,16 +157,9 @@ export function parseDraftResult(result: unknown): ParsedDraftResult {
     return { ...empty, fields: {} };
   }
 
-  // Pre-major.minor history can still hold a numeric version.
-  const rawVersion = result["version"];
-  const version =
-    typeof rawVersion === "string"
-      ? rawVersion
-      : typeof rawVersion === "number"
-        ? `${rawVersion}.0`
-        : null;
+  const version = result["version"];
 
-  if (version !== null) {
+  if (typeof version === "string") {
     return {
       version,
       context: normaliseContext(result["context"]),
@@ -183,9 +170,6 @@ export function parseDraftResult(result: unknown): ParsedDraftResult {
     };
   }
 
-  // A run that wrote no draft carries a status and no version. The legacy
-  // branch below would read it as a fields map and report a draft that does
-  // not exist. So this branch reads the status first.
   if (result["status"] === "failed") {
     return {
       ...empty,
@@ -195,6 +179,5 @@ export function parseDraftResult(result: unknown): ParsedDraftResult {
     };
   }
 
-  // Legacy flat map: the whole result object is the fields map.
-  return { ...empty, fields: result };
+  return { ...empty, fields: {} };
 }

@@ -18,7 +18,6 @@ import type { PaneTabItem } from "@/components/ui/pane-tabs";
 import { getConfig } from "@/config";
 import { ApprovalDecisionProvider, type Decision } from "./approval-decision";
 import { ArtifactPane } from "./components/artifact-pane";
-import { ContentTable } from "./components/content-table";
 import { DocumentsPanel } from "./components/documents-panel";
 import { DraftPreview } from "./components/draft-preview";
 import { DraftRail } from "./components/draft-rail";
@@ -144,20 +143,17 @@ function DraftingChat() {
 
   /** Determine what the artifact pane shows. */
   function renderArtifact() {
-    // Versioned drafts get the tabbed live preview pane; legacy
-    // unversioned drafts cannot be addressed by the preview
-    // endpoint and keep the plain data table.
-    if (activeDraftVersion !== null) {
-      return (
-        <VersionedDraftPreview
-          version={activeDraftVersion}
-          onSave={() =>
-            runtime.thread.append(`Save draft ${activeDraftVersion}.`)
-          }
-        />
-      );
+    if (activeDraftVersion === null) {
+      return null;
     }
-    return <ContentTable />;
+    return (
+      <VersionedDraftPreview
+        version={activeDraftVersion}
+        onSave={() =>
+          runtime.thread.append(`Save draft ${activeDraftVersion}.`)
+        }
+      />
+    );
   }
 
   // Editorial context panels, shown as pill buttons under the composer.

@@ -7,7 +7,6 @@
 
 import type { ThreadMessageLike } from "@assistant-ui/react";
 import type { SessionMessage } from "@/api/session-messages";
-import { parseDraftResult } from "./draft-result";
 
 /**
  * Safe-parses a JSON string into a plain object.
@@ -52,14 +51,13 @@ export function toThreadMessage(
     if (!name) continue;
 
     if (name === "drafting_draft_content" || name === "amend_draft") {
-      // Parse the result so callers receive normalised fields in args; the
-      // raw result is forwarded as-is so the ToolUI renderer can parse it too.
-      const parsed = parseDraftResult(call.result);
+      // Forward the raw result untouched. The tool UI and
+      // extractSessionDrafts() both parse it themselves.
       parts.push({
         type: "tool-call",
         toolCallId: `draft-${index}-${toolIndex++}`,
         toolName: name,
-        args: { fields: parsed.fields },
+        args: {},
         result: call.result ?? {},
       });
     } else {
