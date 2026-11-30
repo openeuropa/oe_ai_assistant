@@ -101,7 +101,7 @@ export const Drafted: Story = {
         onOpen={() => {}}
       />
       <p className="text-gray-900">
-        The draft "Draft 2" is ready, and you can review it on the right.
+        The draft "Draft 2.0" is ready, and you can review it on the right.
       </p>
     </Thread>
   ),

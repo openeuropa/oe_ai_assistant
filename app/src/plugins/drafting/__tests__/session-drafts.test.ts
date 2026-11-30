@@ -46,7 +46,7 @@ describe("extractSessionDrafts", () => {
 
     const drafts = extractSessionDrafts(messages);
 
-    expect(drafts.map((d) => d.label)).toEqual(["Draft 1", "Draft 2"]);
+    expect(drafts.map((d) => d.label)).toEqual(["Draft 1.0", "Draft 2.0"]);
     expect(drafts[0]?.fields).toEqual({ title: "First" });
     expect(drafts[1]?.version).toBe("2.0");
   });
@@ -119,14 +119,14 @@ describe("extractSessionDrafts", () => {
 
   it("merges a live draft not yet reflected in the thread", () => {
     // The tool-call part's own result is the bare JSON string the backend
-    // returns to the LLM ({"draft":"Draft 1","version":"1.0"}) — not an
+    // returns to the LLM ({"draft":"Draft 1.0","version":"1.0"}) — not an
     // object, and never carrying the fields (the backend keeps the tool
     // result small so the LLM never replays a whole content type). A
     // draft produced live surfaces only through the channel's
     // data-drafted-fields event, until a reload rehydrates the thread
     // with the join getMessages() performs server side.
     const messages = [
-      { content: [draftPart('{"draft":"Draft 1","version":"1.0"}')] },
+      { content: [draftPart('{"draft":"Draft 1.0","version":"1.0"}')] },
     ];
     const liveDrafts = {
       "1.0": {
@@ -144,7 +144,7 @@ describe("extractSessionDrafts", () => {
 
     expect(drafts).toHaveLength(1);
     expect(drafts[0]?.version).toBe("1.0");
-    expect(drafts[0]?.label).toBe("Draft 1");
+    expect(drafts[0]?.label).toBe("Draft 1.0");
     expect(drafts[0]?.fields).toEqual({ title: "Live" });
   });
 
@@ -214,7 +214,7 @@ describe("extractSessionDrafts", () => {
         status: "drafted" as const,
         error: "",
         createdAt: null,
-        fields: { title: "Draft 2" },
+        fields: { title: "Draft 2.0" },
       },
       "1.1": {
         version: "1.1",
@@ -232,7 +232,7 @@ describe("extractSessionDrafts", () => {
         status: "drafted" as const,
         error: "",
         createdAt: null,
-        fields: { title: "Draft 1" },
+        fields: { title: "Draft 1.0" },
       },
     };
 
@@ -240,9 +240,9 @@ describe("extractSessionDrafts", () => {
 
     expect(drafts.map((d) => d.version)).toEqual(["1.0", "1.1", "2.0"]);
     expect(drafts.map((d) => d.label)).toEqual([
-      "Draft 1",
+      "Draft 1.0",
       "Draft 1.1",
-      "Draft 2",
+      "Draft 2.0",
     ]);
   });
 

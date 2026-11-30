@@ -36,7 +36,7 @@ class DraftSaver implements DraftSaverInterface {
    */
   public function save(AiEditorialSessionInterface $session, array $fields, ?string $templateId, string $version): array {
     $existingNode = $session->getNode();
-    $draftName = DraftVersion::display($version);
+    $draftName = DraftVersion::normalize($version);
 
     /** @var \Drupal\node\NodeInterface $node */
     $node = $this->draftAssembler->assemble($session->getContentType(), $fields, $templateId, $existingNode);

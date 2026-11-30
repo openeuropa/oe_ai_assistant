@@ -3,8 +3,8 @@
  *
  * Mirrors the backend's DraftVersion (src/Utility/DraftVersion.php): a
  * version is "major.minor", and a whole major carries a zero minor on the
- * wire ("3.0", never "3"). This is the one place that turns it back into a
- * draft's name ("Draft 3" or "Draft 3.1") and into a sort key.
+ * wire ("3.0", never "3"). This is the one place that turns it into a
+ * draft's name ("Draft 3.0" or "Draft 3.1") and into a sort key.
  */
 
 /** A version split into its major and minor numbers. */
@@ -18,7 +18,7 @@ interface VersionParts {
  *
  * A version with no minor of its own gets a zero one, so "1" gives
  * {major: 1, minor: 0}. Anything we can't parse reads as 0.0, which sorts
- * first and shows as "0" rather than throwing over a version the backend
+ * first and shows as "0.0" rather than throwing over a version the backend
  * never produces.
  */
 function parts(version: string): VersionParts {
@@ -45,14 +45,15 @@ export function compareDraftVersions(a: string, b: string): number {
 /**
  * Formats a version the way a draft's name shows it.
  *
- * A whole major shows as "3" rather than "3.0", a revision as "3.1".
+ * A whole major keeps its zero minor, so it shows as "3.0", a revision as
+ * "3.1".
  */
 export function displayDraftVersion(version: string): string {
   const { major, minor } = parts(version);
-  return minor === 0 ? String(major) : `${major}.${minor}`;
+  return `${major}.${minor}`;
 }
 
-/** The draft's full name, e.g. "Draft 3" or "Draft 3.1". */
+/** The draft's full name, e.g. "Draft 3.0" or "Draft 3.1". */
 export function draftName(version: string): string {
   return `Draft ${displayDraftVersion(version)}`;
 }

@@ -8,8 +8,7 @@ namespace Drupal\oe_ai_assistant\Utility;
  * Compares and composes a draft's major.minor version.
  *
  * Every stored version carries both parts, so a whole major reads as "3.0"
- * and never as "3". Use display() to print it the way the editor sees it,
- * as "3" or "3.1".
+ * and never as "3".
  */
 final class DraftVersion {
 
@@ -101,23 +100,6 @@ final class DraftVersion {
     [$major, $minor] = self::parts($version);
 
     return $major . '.' . $minor;
-  }
-
-  /**
-   * Formats a version the way a draft's name shows it.
-   *
-   * A whole major shows as "3" rather than "3.0", a revision as "3.1".
-   *
-   * @param string $version
-   *   The version.
-   *
-   * @return string
-   *   The version without a zero minor.
-   */
-  public static function display(string $version): string {
-    [$major, $minor] = self::parts($version);
-
-    return $minor === 0 ? (string) $major : $major . '.' . $minor;
   }
 
   /**

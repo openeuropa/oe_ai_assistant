@@ -16,7 +16,7 @@ describe("parseSaveResult", () => {
   });
 
   it("reads an error as not saved, live and reloaded", () => {
-    const error = "Draft 9 does not exist in this session.";
+    const error = "Draft 9.0 does not exist in this session.";
     const expected = { status: "not_saved", error };
     expect(parseSaveResult({ version: "9.0", error })).toEqual(expected);
     expect(parseSaveResult(JSON.stringify({ version: "9.0", error }))).toEqual(

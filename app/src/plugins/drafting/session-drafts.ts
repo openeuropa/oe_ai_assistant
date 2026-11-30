@@ -32,7 +32,7 @@ export interface SessionDraft {
   groups: DraftGroupProgress[];
   /** The field values for this draft, keyed by field name. */
   fields: Record<string, unknown>;
-  /** Menu label, e.g. "Draft 2". */
+  /** Menu label, e.g. "Draft 2.0". */
   label: string;
   /** When the thread message carrying the draft was created, if known. */
   createdAt: Date | null;

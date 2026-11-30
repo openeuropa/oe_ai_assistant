@@ -405,12 +405,12 @@ class AiEditorialSessionActivityTest extends AiEditorialSessionKernelTestBase {
     $this->container->get('current_user')->setAccount($owner);
     $session = $this->freshSession($owner);
     $session->recordActivity(ActivityType::ToneChanged, 'Tone set to "%s".', ['Formal']);
-    $session->recordActivity(ActivityType::DraftGenerated, 'Draft %d generated.', [1]);
+    $session->recordActivity(ActivityType::DraftGenerated, 'Draft %s generated.', ['1.0']);
 
     $rows = $this->activityPage($session)['activity']['#rows'];
 
     $this->assertSame(
-      ['Tone set to "Formal".', 'Draft 1 generated.'],
+      ['Tone set to "Formal".', 'Draft 1.0 generated.'],
       array_column($rows, 4),
     );
     $this->assertSame(

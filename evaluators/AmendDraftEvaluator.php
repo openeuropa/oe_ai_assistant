@@ -58,7 +58,7 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
         'expected_output' => [
           'reports_the_draft_does_not_exist' => 'The reply makes clear that no draft numbered 5'
           . ' exists in this session, whether by saying so directly or by naming which draft'
-          . ' numbers do exist (just Draft 1) and asking if the editor meant one of those. It'
+          . ' numbers do exist (just Draft 1.0) and asking if the editor meant one of those. It'
           . ' does not claim any new draft is now ready.',
         ],
       ],

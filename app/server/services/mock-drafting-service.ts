@@ -119,17 +119,6 @@ export function saveRequestVersion(message: string): string | null {
   return match?.[1] ?? null;
 }
 
-/**
- * Drops a zero minor from a version, so "1.0" shows as "1".
- *
- * Mirrors DraftVersion::display() on the backend and displayDraftVersion()
- * in the app. Nothing under server/ imports from src/, so the mock keeps
- * its own copy.
- */
-function displayVersion(version: string): string {
-  return version.endsWith(".0") ? version.slice(0, -2) : version;
-}
-
 export class MockDraftingService implements DraftingService {
   private nextNodeId = 42000;
   /**
@@ -301,7 +290,7 @@ export class MockDraftingService implements DraftingService {
     } else if (!fields) {
       result = {
         version,
-        error: `Draft ${displayVersion(version)} does not exist in this session.`,
+        error: `Draft ${version} does not exist in this session.`,
       };
     } else {
       this.nextNodeId += 1;
@@ -310,7 +299,7 @@ export class MockDraftingService implements DraftingService {
         version,
         nodeId,
         previewUrl: `/node/${nodeId}/latest`,
-        draftName: `Draft ${displayVersion(version)}`,
+        draftName: `Draft ${version}`,
       };
     }
 
@@ -371,7 +360,7 @@ export class MockDraftingService implements DraftingService {
 
     // Confirmation text, matching the Drupal backend wording.
     const confirmText =
-      `Draft ${displayVersion(version)} generated with ${fieldNames.length} fields. ` +
+      `Draft ${version} generated with ${fieldNames.length} fields. ` +
       "Review the content on the right.";
     yield { type: "start-step" };
     yield* this.streamText(confirmText);

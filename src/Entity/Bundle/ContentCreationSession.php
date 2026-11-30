@@ -144,7 +144,7 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
       }
       $version = (string) $result['version'];
       $drafts[] = [
-        'name' => sprintf('Draft %s', DraftVersion::display($version)),
+        'name' => sprintf('Draft %s', DraftVersion::normalize($version)),
         'version' => $version,
         'context' => $result['context'],
       ];

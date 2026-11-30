@@ -975,7 +975,7 @@ export interface operations {
             query: {
                 /** @description The editorial session hosting the draft to preview. */
                 sessionId: string;
-                /** @description The draft version to render, as returned by get_draft_history / the drafting_draft_content or drafting_amend_draft result (e.g. "1.0" for "Draft 1", "1.1" for "Draft 1.1"). */
+                /** @description The draft version to render, as returned by get_draft_history / the drafting_draft_content or drafting_amend_draft result (e.g. "1.0" for "Draft 1.0", "1.1" for "Draft 1.1"). */
                 version: string;
             };
             header?: never;

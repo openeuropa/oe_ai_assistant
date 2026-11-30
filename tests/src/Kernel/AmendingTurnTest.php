@@ -248,7 +248,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
     $results = $session->conversationToolResults();
     $this->assertSame(
       [
-        'error' => 'None of the named groups exist in draft 1. Available'
+        'error' => 'None of the named groups exist in draft 1.0. Available'
         . ' groups: main_fields, field_content_paragraphs.',
         'version' => '1.0',
         'status' => 'failed',
@@ -256,7 +256,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
       $results[1]['result'],
     );
     // No new draft was stored, and draft 1.0 itself is untouched.
-    $this->assertSame(['Draft 1'], array_column($session->listDrafts(), 'name'));
+    $this->assertSame(['Draft 1.0'], array_column($session->listDrafts(), 'name'));
   }
 
   /**
@@ -278,7 +278,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
     $results = $session->conversationToolResults();
     $this->assertSame(
       [
-        'error' => 'Draft 1 has no group(s) named no_such_group. Available'
+        'error' => 'Draft 1.0 has no group(s) named no_such_group. Available'
         . ' groups: main_fields, field_content_paragraphs.',
         'version' => '1.0',
         'status' => 'failed',
@@ -286,7 +286,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
       $results[1]['result'],
     );
     // Neither group was amended: no new draft was stored at all.
-    $this->assertSame(['Draft 1'], array_column($session->listDrafts(), 'name'));
+    $this->assertSame(['Draft 1.0'], array_column($session->listDrafts(), 'name'));
   }
 
   /**
@@ -313,7 +313,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
     $results = $session->conversationToolResults();
     $this->assertSame('main_fields', $results[1]['result']['group']);
     $this->assertStringContainsString('does not match its schema', $results[1]['result']['error']);
-    $this->assertSame(['Draft 1'], array_column($session->listDrafts(), 'name'), 'An incomplete amendment produces no usable draft.');
+    $this->assertSame(['Draft 1.0'], array_column($session->listDrafts(), 'name'), 'An incomplete amendment produces no usable draft.');
 
     // main_fields records its own error on the groups array, so the stored
     // record's own 'error' stays empty. The key still has to be there: the
@@ -331,12 +331,12 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
 
     MockAiProvider::reset();
     MockAiProvider::enqueue($this->amendCall('call_1', '1.0'));
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1 does not exist in this session.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1.0 does not exist in this session.'));
 
     $this->turn($session, 'Fix the title of draft 1.');
 
     $this->assertSame(
-      ['error' => 'Draft 1 does not exist in this session.', 'version' => '1.0', 'status' => 'failed'],
+      ['error' => 'Draft 1.0 does not exist in this session.', 'version' => '1.0', 'status' => 'failed'],
       $session->conversationToolResults()[0]['result'],
     );
     $this->assertSame([], $session->listDrafts());
@@ -418,7 +418,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
    * @param string $answer
    *   What the editorial agent tells the editor about the draft it stored.
    */
-  private function enqueueTurn(string $answer = 'Draft 1 is ready.'): void {
+  private function enqueueTurn(string $answer = 'Draft 1.0 is ready.'): void {
     MockAiProvider::enqueue($this->toolCall('call_1', self::BRIEF));
     MockAiProvider::enqueue(new MockResponse(text: self::MAIN_FIELDS));
     MockAiProvider::enqueue(new MockResponse(text: self::PARAGRAPHS));

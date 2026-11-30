@@ -32,7 +32,7 @@ use NeuronAI\Workflow\Workflow;
   . ' Call it when the editor asks to change, revise or fix something already'
   . ' drafted. Name the version of the draft to amend. Name specific field'
   . ' group IDs only when the editor asked about specific fields; otherwise'
-  . ' every group is amended. The result names the new draft ("Draft 2", and'
+  . ' every group is amended. The result names the new draft ("Draft 1.1", and'
   . ' so on) and gives its version.',
   label: new TranslatableMarkup('Amend draft'),
   context_definitions: [

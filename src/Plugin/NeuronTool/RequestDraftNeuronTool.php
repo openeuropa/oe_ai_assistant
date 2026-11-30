@@ -29,7 +29,7 @@ use NeuronAI\Workflow\Workflow;
   id: RequestDraftNeuronTool::TOOL_ID,
   description: 'Drafts the content of every field group and stores it as the next draft.'
   . ' Call it once, when the editor is ready for a draft. The result names the'
-  . ' draft ("Draft 1", "Draft 2", and so on) and gives its version;'
+  . ' draft ("Draft 1.0", "Draft 2.0", and so on) and gives its version;'
   . ' drafting_get_history lists the drafts of this session.',
   label: new TranslatableMarkup('Draft content'),
   context_definitions: [

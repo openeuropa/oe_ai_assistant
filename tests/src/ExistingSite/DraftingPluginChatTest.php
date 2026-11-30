@@ -113,7 +113,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
       text: '{"field_content_paragraphs": [{"field_text_body": [{"value": "<p>B</p>"}],'
         . ' "type": [{"target_id": "text_block"}]}]}',
     ));
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1 is ready.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1.0 is ready.'));
 
     $result = $this->httpPost('/api/ai/plugins/drafting/chat', [
       'message' => 'Please draft it, go ahead.',
@@ -663,7 +663,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
       'meta' => json_encode([
         'type' => 'tool_call_result',
         'tools' => [
-          ['name' => 'drafting_draft_content', 'result' => ['draft' => 'Draft 1', 'version' => '1.0']],
+          ['name' => 'drafting_draft_content', 'result' => ['draft' => 'Draft 1.0', 'version' => '1.0']],
         ],
       ]),
     ]);
@@ -803,7 +803,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
           [
             'name' => 'drafting_draft_content',
             'callId' => 'call_1',
-            'result' => ['draft' => 'Draft 1', 'version' => '1.0'],
+            'result' => ['draft' => 'Draft 1.0', 'version' => '1.0'],
           ],
         ],
       ]),
@@ -953,7 +953,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
     );
     $this->assertNotEmpty(array_filter(
       $texts,
-      fn($t) => str_contains($t, 'Draft 1 generated with'),
+      fn($t) => str_contains($t, 'Draft 1.0 generated with'),
     ), 'The confirmation must name the draft version.');
 
     // Second draft with a different tone.
@@ -961,7 +961,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
       'sessionId' => $session->id(),
       'toneId' => $this->getTermIdByName('oe_ai_tone', 'Technical'),
     ]);
-    $this->enqueueDraftFlow('Draft 2 generated with 2 fields.');
+    $this->enqueueDraftFlow('Draft 2.0 generated with 2 fields.');
     $this->httpPost('/api/ai/plugins/drafting/chat', [
       'message' => 'Generate another draft.',
       'sessionId' => $session->id(),
@@ -1036,7 +1036,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
       ],
     ));
     MockAiProvider::enqueue(new MockResponse(
-      text: 'Draft 2 used the Technical tone.',
+      text: 'Draft 2.0 used the Technical tone.',
     ));
 
     $result = $this->httpPost('/api/ai/plugins/drafting/chat', [
@@ -1061,8 +1061,8 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
     }
     $this->assertNotNull($historyResult, 'The tool result must be recorded.');
     $payload = json_encode($historyResult);
-    $this->assertStringContainsString('Draft 1', $payload);
-    $this->assertStringContainsString('Draft 2', $payload);
+    $this->assertStringContainsString('Draft 1.0', $payload);
+    $this->assertStringContainsString('Draft 2.0', $payload);
     $this->assertStringContainsString('Formal', $payload);
     $this->assertStringContainsString('Technical', $payload);
     $this->assertStringContainsString('Climate briefing note', $payload,
@@ -1084,7 +1084,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
   /**
    * Enqueues a full mock draft flow: router signal plus three sub-agents.
    */
-  protected function enqueueDraftFlow(string $confirmation = 'Draft 1 generated with 2 fields.'): void {
+  protected function enqueueDraftFlow(string $confirmation = 'Draft 1.0 generated with 2 fields.'): void {
     MockAiProvider::enqueue(new MockResponse(
       toolCalls: [
         [

@@ -65,7 +65,7 @@ final class DraftContentNode extends Node {
     $total = count($groups);
     // nextMajorVersion() isn't stable across retries: once a draft has been
     // stored it returns the next number up. If this step is re-run, we'd
-    // tell the editor "Draft 3" and then store it as "Draft 4". Memoizing
+    // tell the editor "Draft 3.0" and then store it as "Draft 4.0". Memoizing
     // per call id pins the version to the one we got the first time.
     $version = (string) $this->memoize(
       'version.' . $callId,
@@ -155,7 +155,7 @@ final class DraftContentNode extends Node {
         $resources->session->recordActivity(
           ActivityType::DraftGenerated,
           'Draft %s generated.',
-          [DraftVersion::display($version)],
+          [DraftVersion::normalize($version)],
         );
 
         return TRUE;
@@ -183,7 +183,7 @@ final class DraftContentNode extends Node {
       // thread on every turn, so a full set of fields in the tool result
       // would be paid for on every later request. The fields stay in the
       // drafts thread.
-      $result = ['draft' => sprintf('Draft %s', DraftVersion::display($version)), 'version' => $version];
+      $result = ['draft' => sprintf('Draft %s', DraftVersion::normalize($version)), 'version' => $version];
     }
     catch (\Throwable $e) {
       // The editor only ever reads the short message built below, so the
@@ -238,14 +238,14 @@ final class DraftContentNode extends Node {
           $resources->session->recordActivity(
             ActivityType::DraftFailed,
             'Draft %s failed: %s',
-            [DraftVersion::display($version), $reason],
+            [DraftVersion::normalize($version), $reason],
           );
         }
         else {
           $resources->session->recordActivity(
             ActivityType::DraftFailed,
             'Draft %s failed in the "%s" group: %s',
-            [DraftVersion::display($version), $failed, $reason],
+            [DraftVersion::normalize($version), $failed, $reason],
           );
         }
 

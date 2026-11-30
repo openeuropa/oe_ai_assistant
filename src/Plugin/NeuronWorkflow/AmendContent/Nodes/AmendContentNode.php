@@ -61,7 +61,7 @@ final class AmendContentNode extends Node {
     $source = $resources->session->getDraftRun($sourceVersion);
 
     if ($source === NULL || ($source['fields'] ?? []) === []) {
-      $message = sprintf('Draft %s does not exist in this session.', DraftVersion::display($sourceVersion));
+      $message = sprintf('Draft %s does not exist in this session.', DraftVersion::normalize($sourceVersion));
       yield new CustomStreamEvent('amend-failed', [
         'callId' => $callId,
         'sourceVersion' => $sourceVersion,
@@ -98,12 +98,12 @@ final class AmendContentNode extends Node {
       $message = $targetIds === []
         ? sprintf(
           'None of the named groups exist in draft %s. Available groups: %s.',
-          DraftVersion::display($sourceVersion),
+          DraftVersion::normalize($sourceVersion),
           implode(', ', $availableIds),
         )
         : sprintf(
           'Draft %s has no group(s) named %s. Available groups: %s.',
-          DraftVersion::display($sourceVersion),
+          DraftVersion::normalize($sourceVersion),
           implode(', ', $unknownIds),
           implode(', ', $availableIds),
         );
@@ -219,7 +219,7 @@ final class AmendContentNode extends Node {
         $resources->session->recordActivity(
           ActivityType::DraftGenerated,
           'Draft %s amended from draft %s.',
-          [DraftVersion::display($version), DraftVersion::display($sourceVersion)],
+          [DraftVersion::normalize($version), DraftVersion::normalize($sourceVersion)],
         );
 
         return TRUE;
@@ -238,7 +238,7 @@ final class AmendContentNode extends Node {
       ]);
 
       $result = [
-        'draft' => sprintf('Draft %s', DraftVersion::display($version)),
+        'draft' => sprintf('Draft %s', DraftVersion::normalize($version)),
         'version' => $version,
         'amends' => $sourceVersion,
       ];
@@ -324,14 +324,14 @@ final class AmendContentNode extends Node {
         $resources->session->recordActivity(
           ActivityType::DraftFailed,
           'Amending draft %s failed: %s',
-          [DraftVersion::display($sourceVersion), $message],
+          [DraftVersion::normalize($sourceVersion), $message],
         );
       }
       else {
         $resources->session->recordActivity(
           ActivityType::DraftFailed,
           'Amending draft %s failed in the "%s" group: %s',
-          [DraftVersion::display($sourceVersion), $group, $message],
+          [DraftVersion::normalize($sourceVersion), $group, $message],
         );
       }
 
