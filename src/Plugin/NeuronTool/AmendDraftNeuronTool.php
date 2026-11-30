@@ -22,8 +22,8 @@ use NeuronAI\Workflow\Workflow;
 #[NeuronTool(
   id: AmendDraftNeuronTool::TOOL_ID,
   description: 'Amends a stored draft and writes the result as a new draft version.'
-  . ' Call it when the editor asks to change, revise or fix something already'
-  . ' drafted. Name the version of the draft to amend. Name specific field'
+  . ' Call it when the editor asks to rework something already drafted:'
+  . ' change, fix, rewrite, shorten or translate it. Name the version of the draft to amend. Name specific field'
   . ' group IDs only when the editor asked about specific fields; otherwise'
   . ' every group is amended. The result names the new draft ("Draft 1.1", and'
   . ' so on) and gives its version.',
