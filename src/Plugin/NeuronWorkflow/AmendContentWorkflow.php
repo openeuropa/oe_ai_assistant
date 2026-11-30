@@ -22,9 +22,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 /**
  * Amends one stored draft, and stores the result under the next minor version.
  *
- * WorkflowToolNode runs this instead of executing amend_draft. Each named
- * field group is drafted again by the draft_group workflow, and the editor
- * watches the groups fill in as this run reports them.
+ * WorkflowToolNode runs this instead of executing drafting_amend_draft. Each
+ * named field group is drafted again by the draft_group workflow, and the
+ * editor watches the groups fill in as this run reports them.
  */
 #[NeuronWorkflow(
   id: 'amend_content',

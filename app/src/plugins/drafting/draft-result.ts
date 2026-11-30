@@ -137,8 +137,8 @@ function normaliseGroups(raw: unknown): DraftGroupProgress[] {
 }
 
 /**
- * Parses a draft_content or amend_draft tool-call result into a normalised
- * shape.
+ * Parses a drafting_draft_content or drafting_amend_draft tool-call result
+ * into a normalised shape.
  *
  * A result is a draft when it carries a "major.minor" `version`. A run
  * that wrote no draft has a status and no version, and gives a failed

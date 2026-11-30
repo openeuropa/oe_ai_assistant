@@ -47,7 +47,7 @@ final class AmendDraftNeuronTool extends NeuronToolPluginBase implements Workflo
   /**
    * The ID this tool is registered under.
    */
-  public const string TOOL_ID = 'amend_draft';
+  public const string TOOL_ID = 'drafting_amend_draft';
 
   public function __construct(
     array $configuration,
@@ -79,7 +79,7 @@ final class AmendDraftNeuronTool extends NeuronToolPluginBase implements Workflo
    */
   protected function properties(): array {
     return [
-      new ToolProperty('version', PropertyType::STRING, 'The version of the draft to amend, e.g. "1" or "1.1".', TRUE),
+      new ToolProperty('version', PropertyType::STRING, 'The version of the draft to amend, e.g. "1.0" or "1.1".', TRUE),
       new ArrayProperty('groups', 'The field group IDs to amend. Omit to amend every group.'),
       ToolProperty::make(
         'brief',

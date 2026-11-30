@@ -4,7 +4,9 @@ import { extractSessionDrafts } from "../session-drafts";
 /** Builds a drafting-tool tool-call part in the assistant-ui shape. */
 function draftPart(
   result: unknown,
-  toolName: "drafting_draft_content" | "amend_draft" = "drafting_draft_content",
+  toolName:
+    | "drafting_draft_content"
+    | "drafting_amend_draft" = "drafting_draft_content",
 ) {
   return {
     type: "tool-call",
@@ -49,7 +51,7 @@ describe("extractSessionDrafts", () => {
     expect(drafts[1]?.version).toBe("2.0");
   });
 
-  it("collects an amend_draft call as a draft too, labeled by its minor", () => {
+  it("collects a drafting_amend_draft call as a draft too, labeled by its minor", () => {
     const messages = [
       {
         content: [
@@ -59,7 +61,7 @@ describe("extractSessionDrafts", () => {
               context: { tone: null, template: null, documents: [] },
               fields: { title: "Amended" },
             },
-            "amend_draft",
+            "drafting_amend_draft",
           ),
         ],
       },

@@ -625,9 +625,9 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *   The call's own settled result.
    *
    * @return array
-   *   The stored record for a drafting_draft_content or amend_draft call, or
-   *   a failure when the call names no version. Results from other tools, and
-   *   versions no run stored, come back unchanged.
+   *   The stored record for a drafting_draft_content or drafting_amend_draft
+   *   call, or a failure when the call names no version. Results from other
+   *   tools, and versions no run stored, come back unchanged.
    */
   private function joinDraftToolResult(ContentCreationSessionInterface $session, string $toolName, array $result): array {
     if (!in_array($toolName, [RequestDraftNeuronTool::TOOL_ID, AmendDraftNeuronTool::TOOL_ID], TRUE)) {

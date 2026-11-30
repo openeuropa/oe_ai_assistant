@@ -50,7 +50,7 @@ export function toThreadMessage(
     const name = call.function?.name;
     if (!name) continue;
 
-    if (name === "drafting_draft_content" || name === "amend_draft") {
+    if (name === "drafting_draft_content" || name === "drafting_amend_draft") {
       // Forward the raw result untouched. The tool UI and
       // extractSessionDrafts() both parse it themselves.
       parts.push({

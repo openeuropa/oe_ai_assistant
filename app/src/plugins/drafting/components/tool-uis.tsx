@@ -119,14 +119,16 @@ const TOOL_STATUS = {
  * Both tools store the same record shape and draw the same DraftCard, so
  * one renderer is registered under each tool's own name.
  */
-function makeDraftToolUI(toolName: "drafting_draft_content" | "amend_draft") {
+function makeDraftToolUI(
+  toolName: "drafting_draft_content" | "drafting_amend_draft",
+) {
   return makeAssistantToolUI<Record<string, never>, Record<string, unknown>>({
     toolName,
     render: DraftToolRender,
   });
 }
 
-/** Render function shared by drafting_draft_content and amend_draft. */
+/** Renders the drafting_draft_content and drafting_amend_draft results. */
 function DraftToolRender({
   result,
   status,
@@ -209,8 +211,8 @@ function DraftToolRender({
 /** UI for the drafting_draft_content tool call. */
 export const DraftContentToolUI = makeDraftToolUI("drafting_draft_content");
 
-/** UI for the amend_draft tool call. */
-export const AmendDraftToolUI = makeDraftToolUI("amend_draft");
+/** UI for the drafting_amend_draft tool call. */
+export const AmendDraftToolUI = makeDraftToolUI("drafting_amend_draft");
 
 /** UI for the drafting_save_draft tool call. */
 export const SaveDraftToolUI = makeAssistantToolUI<SaveArgs, unknown>({

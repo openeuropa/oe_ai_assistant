@@ -243,7 +243,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
         [
           'id' => 'call_1',
           'type' => 'function',
-          'function' => ['name' => 'amend_draft', 'arguments' => '{"version": "1.0"}'],
+          'function' => ['name' => 'drafting_amend_draft', 'arguments' => '{"version": "1.0"}'],
         ],
       ],
     ));

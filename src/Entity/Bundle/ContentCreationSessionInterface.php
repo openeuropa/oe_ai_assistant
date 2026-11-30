@@ -89,7 +89,7 @@ interface ContentCreationSessionInterface extends AiEditorialSessionInterface {
    * @return string
    *   The next major version following the drafts already stored, as "N.0".
    */
-  public function nextVersion(): string;
+  public function nextMajorVersion(): string;
 
   /**
    * Numbers a revision of an existing draft.

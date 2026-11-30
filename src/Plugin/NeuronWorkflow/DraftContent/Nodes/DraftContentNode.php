@@ -63,13 +63,13 @@ final class DraftContentNode extends Node {
     $callId = $this->callId;
     $groups = $resources->session->getFieldGroups();
     $total = count($groups);
-    // nextVersion() isn't stable across retries: once a draft has been
+    // nextMajorVersion() isn't stable across retries: once a draft has been
     // stored it returns the next number up. If this step is re-run, we'd
     // tell the editor "Draft 3" and then store it as "Draft 4". Memoizing
     // per call id pins the version to the one we got the first time.
     $version = (string) $this->memoize(
       'version.' . $callId,
-      fn (): string => $resources->session->nextVersion(),
+      fn (): string => $resources->session->nextMajorVersion(),
     );
     $run = $this->runId($version);
     $answers = [];

@@ -27,7 +27,7 @@ use NeuronAI\Workflow\Streaming\Adapter\StreamAdapterInterface;
     'drafting_get_history',
     'drafting_draft_content',
     SaveDraftNeuronTool::TOOL_ID,
-    'amend_draft',
+    'drafting_amend_draft',
     'context_get_editorial_context',
     'context_read_document',
     'context_get_session_activity',
@@ -103,7 +103,7 @@ final class EditorialNeuronAgent extends EditorialSessionAgentBase {
     - When the user asks for several drafts at once, call it once for
       each draft they asked for, in the same reply.
     - When the user asks to change, revise or fix something in a draft
-      that already exists, call amend_draft instead of
+      that already exists, call drafting_amend_draft instead of
       drafting_draft_content. Name the version of the draft to amend, and
       pass the editor's request as its own brief too, in the words they
       used: the drafters amending the draft never see this conversation
@@ -114,7 +114,7 @@ final class EditorialNeuronAgent extends EditorialSessionAgentBase {
       is wrong" names the group labelled for the quote, so groups is that
       group's ID alone, not every group's ID, and not left empty. Leave
       groups empty only when the request is general or names more than
-      one part. amend_draft writes a new draft, it never changes the one
+      one part. drafting_amend_draft writes a new draft, it never changes the one
       it started from.
     - Tell the user the name of every draft that is ready and that they
       can review them on the right. Do not repeat the field values.

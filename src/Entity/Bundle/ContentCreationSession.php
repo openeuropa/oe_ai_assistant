@@ -84,10 +84,10 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
    * {@inheritdoc}
    *
    * Two paths write drafts of one session, and each numbers its own. A count
-   * would hand the editor a number they already saw, so the next version
-   * follows the highest one stored.
+   * would hand the editor a number they already saw, so the next major
+   * version follows the highest one stored.
    */
-  public function nextVersion(): string {
+  public function nextMajorVersion(): string {
     $versions = $this->storedVersions();
 
     return $versions === []

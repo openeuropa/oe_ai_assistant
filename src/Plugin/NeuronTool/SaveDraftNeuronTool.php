@@ -27,7 +27,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   id: SaveDraftNeuronTool::TOOL_ID,
   description: 'Saves a stored draft of this session as an unpublished revision of the content'
   . ' item. The editor confirms on the card before anything is written. Call it with the'
-  . ' version of the draft ("Draft 2" is version 2). Report what the result says: a nodeId'
+  . ' version of the draft ("Draft 2" is version "2.0"). Report what the result says: a nodeId'
   . ' means saved, an error means not saved.',
   label: new TranslatableMarkup('Save draft'),
   context_definitions: [
@@ -117,7 +117,7 @@ final class SaveDraftNeuronTool extends NeuronToolPluginBase {
    */
   protected function properties(): array {
     return [
-      new ToolProperty('version', PropertyType::STRING, 'The version of the draft to save, e.g. "1" or "1.1".', TRUE),
+      new ToolProperty('version', PropertyType::STRING, 'The version of the draft to save, e.g. "1.0" or "1.1".', TRUE),
     ];
   }
 

@@ -75,7 +75,7 @@ describe("parseDraftResult", () => {
     expect(result.fields).toEqual(raw.fields);
   });
 
-  it("parses a minor revision version produced by amend_draft", () => {
+  it("parses a minor revision version produced by drafting_amend_draft", () => {
     const result = parseDraftResult({
       version: "1.1",
       context: null,

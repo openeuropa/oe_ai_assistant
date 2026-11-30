@@ -17,7 +17,10 @@ import {
 import { compareDraftVersions, draftName } from "./draft-version";
 import { type LiveDraft, setDraftingState, useDraftingSlice } from "./store";
 
-const DRAFT_TOOL_NAMES = new Set(["drafting_draft_content", "amend_draft"]);
+const DRAFT_TOOL_NAMES = new Set([
+  "drafting_draft_content",
+  "drafting_amend_draft",
+]);
 
 /** One entry in the session drafts index. */
 export interface SessionDraft {

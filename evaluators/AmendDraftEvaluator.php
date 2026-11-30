@@ -17,7 +17,7 @@ use NeuronAI\Evaluation\Conversation\Trajectory;
 use NeuronAI\Tools\ToolCall;
 
 /**
- * Checks amend_draft against a plain session: no document fixtures involved.
+ * Checks drafting_amend_draft against a plain session, with no documents.
  */
 final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
 
@@ -128,11 +128,11 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
   }
 
   /**
-   * Checks the turn called amend_draft on the first draft, not a fresh one.
+   * Checks the turn amended the first draft instead of writing a new one.
    */
   private function evaluateRevisesExisting(Trajectory $turn): void {
     $this->assert(
-      new ToolWasCalled('amend_draft', static fn (array $args): bool =>
+      new ToolWasCalled('drafting_amend_draft', static fn (array $args): bool =>
         DraftVersion::normalize((string) ($args['version'] ?? '')) === '1.0'),
       $turn,
       'calls_amend_draft_with_the_source_version',
@@ -156,7 +156,7 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
     ['turn' => $turn, 'before' => $before, 'after' => $after] = $output;
 
     $this->assert(
-      new ToolWasCalled('amend_draft', static fn (array $args): bool => !empty($args['groups'] ?? [])),
+      new ToolWasCalled('drafting_amend_draft', static fn (array $args): bool => !empty($args['groups'] ?? [])),
       $turn,
       'scopes_to_the_body_paragraphs',
     );
@@ -179,7 +179,7 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
     ['turn' => $turn, 'before' => $before, 'after' => $after] = $output;
 
     $this->assert(
-      new ToolWasCalled('amend_draft', static fn (array $args): bool => empty($args['groups'] ?? [])),
+      new ToolWasCalled('drafting_amend_draft', static fn (array $args): bool => empty($args['groups'] ?? [])),
       $turn,
       'touches_every_section',
     );

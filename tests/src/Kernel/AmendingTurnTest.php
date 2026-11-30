@@ -62,7 +62,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
 
     $results = $session->conversationToolResults();
     $this->assertCount(2, $results);
-    $this->assertSame('amend_draft', $results[1]['name']);
+    $this->assertSame('drafting_amend_draft', $results[1]['name']);
     $this->assertSame(
       ['draft' => 'Draft 1.1', 'version' => '1.1', 'amends' => '1.0'],
       $results[1]['result'],
@@ -502,7 +502,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
           'id' => $callId,
           'type' => 'function',
           'function' => [
-            'name' => 'amend_draft',
+            'name' => 'drafting_amend_draft',
             'arguments' => json_encode($arguments, JSON_THROW_ON_ERROR),
           ],
         ],
@@ -525,7 +525,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
       'id' => $id,
       'type' => 'function',
       'function' => [
-        'name' => 'amend_draft',
+        'name' => 'drafting_amend_draft',
         'arguments' => json_encode(['version' => $version], JSON_THROW_ON_ERROR),
       ],
     ];
