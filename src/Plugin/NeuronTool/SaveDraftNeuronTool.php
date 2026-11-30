@@ -85,10 +85,14 @@ final class SaveDraftNeuronTool extends NeuronToolPluginBase {
    * Saves the draft of the given version.
    *
    * @return array
-   *   The version, with 'nodeId' and 'previewUrl' when the draft was saved
-   *   or 'error' when it was not.
+   *   The version as "major.minor", with 'nodeId' and 'previewUrl' when the
+   *   draft was saved or 'error' when it was not.
    */
   public function __invoke(string $version): array {
+    // The model may ask for "2" when the stored draft is "2.0". The app marks
+    // a rail tab as saved by matching the 'version' we return against the
+    // stored one, so returning "2" would leave the tab unmarked.
+    $version = DraftVersion::normalize($version);
     // A draft gone since the request lets the call run without a decision.
     $draft = $this->draftWithFields($version);
     if ($draft === NULL) {

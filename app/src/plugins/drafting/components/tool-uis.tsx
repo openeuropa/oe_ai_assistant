@@ -271,7 +271,7 @@ export const SaveDraftToolUI = makeAssistantToolUI<SaveArgs, unknown>({
         <ToolCallCard
           icon={Save}
           label={label}
-          detail="Saved as an unpublished revision"
+          detail={`Saved ${draftName(saved.version)} as an unpublished revision`}
           status={{ type: "complete" }}
         >
           <a

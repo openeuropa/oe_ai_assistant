@@ -87,7 +87,7 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
 
     $output = $this->toolOutput($decided['events'], $callId);
     $this->assertSame(
-      ['version' => '9', 'error' => 'Draft 9 does not exist in this session.'],
+      ['version' => '9.0', 'error' => 'Draft 9 does not exist in this session.'],
       json_decode($output['output'], TRUE),
     );
     $this->assertSame([], $this->newNodeIds());
@@ -111,7 +111,7 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
 
     $output = $this->toolOutput($decided['events'], $callId);
     $this->assertSame(
-      ['version' => 'two', 'error' => 'Draft 0 does not exist in this session.'],
+      ['version' => '0.0', 'error' => 'Draft 0 does not exist in this session.'],
       json_decode($output['output'], TRUE),
     );
     $this->assertSame([], $this->newNodeIds());
@@ -136,7 +136,7 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
 
     $output = $this->toolOutput($decided['events'], $callId);
     $this->assertSame(
-      ['version' => '1', 'error' => 'Draft 1 does not exist in this session.'],
+      ['version' => '1.0', 'error' => 'Draft 1 does not exist in this session.'],
       json_decode($output['output'], TRUE),
     );
     $this->assertSame([], $this->newNodeIds());
@@ -197,7 +197,8 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
 
     $this->assertSame(200, $decided['status']);
     $result = json_decode($this->toolOutput($decided['events'], $callId)['output'], TRUE);
-    $this->assertSame('1', $result['version']);
+    // We ask to save "1", and the tool returns it as the stored "1.0".
+    $this->assertSame('1.0', $result['version']);
     $node = Node::load($result['nodeId']);
     $this->assertSame('Draft one', $node->getTitle());
     $this->assertSame('draft', $node->get('moderation_state')->value);
@@ -281,7 +282,7 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
 
     $this->assertSame(200, $decided['status']);
     $this->assertSame(
-      ['version' => '1', 'error' => 'You do not have permission to create oe_news content.'],
+      ['version' => '1.0', 'error' => 'You do not have permission to create oe_news content.'],
       json_decode($this->toolOutput($decided['events'], $callId)['output'], TRUE),
     );
     $this->assertSame([], $this->newNodeIds());
