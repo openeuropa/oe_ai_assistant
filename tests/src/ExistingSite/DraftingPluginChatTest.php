@@ -216,6 +216,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
     $user = $this->createUser(['use oe ai assistant']);
     $this->loginUser($user);
     $session = $this->createSession($user);
+    assert($session instanceof ContentCreationSessionInterface);
 
     $this->storeDraft($session, [
       'version' => '1.0',
@@ -226,6 +227,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
         'template' => NULL,
         'documents' => [],
       ],
+      'schemaGroups' => $session->getFieldGroups(),
       'fields' => [
         'title' => [['value' => 'T']],
         'field_teaser' => [['value' => 'S']],
