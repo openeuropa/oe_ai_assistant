@@ -8,20 +8,15 @@ use NeuronAI\Evaluation\Assertions\AbstractAssertion;
 use NeuronAI\Evaluation\AssertionResult;
 
 /**
- * Asserts on a boolean the evaluator worked out itself.
- *
- * Some checks are plain facts about stored data, such as whether a field
- * changed between two drafts. There is nothing there to judge or to match
- * as a string, so we wrap the boolean as an assertion and it shows up in
- * the report alongside the rest.
+ * Passes when a boolean computed by the evaluator is true.
  */
-final class BooleanFact extends AbstractAssertion {
+final class IsTrue extends AbstractAssertion {
 
   /**
    * Builds the assertion.
    *
    * @param string $failureMessage
-   *   What to report when the fact does not hold.
+   *   What to report when the value is false.
    */
   public function __construct(
     private readonly string $failureMessage,

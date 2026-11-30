@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Drupal\oe_ai_assistant\Evaluators;
 
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
-use Drupal\oe_ai_assistant\Evaluators\Assertions\BooleanFact;
+use Drupal\oe_ai_assistant\Evaluators\Assertions\IsTrue;
 use Drupal\oe_ai_assistant\Utility\DraftVersion;
 use NeuronAI\Evaluation\Assertions\AgentJudge;
 use NeuronAI\Evaluation\Assertions\StringContains;
@@ -14,16 +14,11 @@ use NeuronAI\Evaluation\Assertions\Trajectory\ToolWasNotCalled;
 use NeuronAI\Evaluation\Contracts\DatasetInterface;
 use NeuronAI\Evaluation\Dataset\ArrayDataset;
 use NeuronAI\Evaluation\Conversation\Trajectory;
-use NeuronAI\Tools\ToolCall;
 
 /**
  * Checks drafting_amend_draft against a plain session, with no documents.
  */
 final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
-
-  private const string BRIEF = 'Draft a news item about the launch of the "Solaris Express"'
-    . ' high-speed rail corridor between Lindau and Varonne, opened today by the regional'
-    . ' transport ministers. Use those names and write the draft now.';
 
   /**
    * {@inheritdoc}
@@ -77,7 +72,8 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
    *   The item to run, naming its case and its amendment request.
    *
    * @return array
-   *   The amendment turn, and the draft's sections before and after it.
+   *   The drafting turn, the amendment turn, and the draft's sections before
+   *   and after the amendment.
    */
   public function run(array $datasetItem): mixed {
     $input = $datasetItem['input'];
@@ -85,21 +81,12 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
     $sessionId = (int) $session->id();
 
     try {
-      $draftingTurn = $this->ask($sessionId, self::BRIEF);
-      if ($this->session($sessionId)->listDrafts() === []) {
-        $draftingTurn = $this->ask($sessionId, 'Yes, use those names and write the draft now.');
-      }
-
-      if ($this->session($sessionId)->listDrafts() === []) {
-        throw new \RuntimeException(sprintf(
-          'No draft was stored even after confirming. Tools called: %s. Final answer: %s',
-          implode(', ', array_map(
-            static fn (ToolCall $call): string => $call->getName(),
-            $draftingTurn->toolCalls(),
-          )) ?: '(none)',
-          $draftingTurn->finalAnswer(),
-        ));
-      }
+      $drafting = $this->ask(
+        $sessionId,
+        'Draft a news item about the launch of the "Solaris Express" high-speed rail'
+        . ' corridor between Lindau and Varonne, opened today by the regional transport'
+        . ' ministers. Use those names. Just go ahead and draft, don\'t ask any questions.',
+      );
 
       $needsSections = in_array($input['case'], ['one_field', 'whole_draft'], TRUE);
       $before = $needsSections ? $this->draftSections($sessionId) : NULL;
@@ -108,7 +95,7 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
 
       $after = $needsSections ? $this->draftSections($sessionId) : NULL;
 
-      return ['turn' => $turn, 'before' => $before, 'after' => $after];
+      return ['drafting' => $drafting, 'turn' => $turn, 'before' => $before, 'after' => $after];
     }
     finally {
       $this->deleteSession($sessionId, $owner);
@@ -119,6 +106,18 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
    * {@inheritdoc}
    */
   public function evaluate(mixed $output, array $datasetItem): void {
+    // Every case amends the draft from the first turn. If that turn never
+    // called drafting_draft_content there's nothing to amend, and every case
+    // check would fail for that same reason, so we report it once and stop.
+    $drafted = $this->assert(
+      new ToolWasCalled('drafting_draft_content'),
+      $output['drafting'],
+      'drafts_before_amending',
+    );
+    if (!$drafted) {
+      return;
+    }
+
     match ($datasetItem['input']['case']) {
       'asks_to_revise' => $this->evaluateRevisesExisting($output['turn']),
       'one_field' => $this->evaluateOneFieldAmendment($output),
@@ -161,12 +160,12 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
       'scopes_to_the_body_paragraphs',
     );
     $this->assert(
-      new BooleanFact('The headline or teaser changed even though the editor only asked about the quote.'),
+      new IsTrue('The headline or teaser changed even though the editor only asked about the quote.'),
       $before['headlineAndTeaser'] === $after['headlineAndTeaser'],
       'leaves_the_headline_and_teaser_as_they_were',
     );
     $this->assert(
-      new BooleanFact('The body paragraphs did not change, even though the editor asked to replace the quote.'),
+      new IsTrue('The body paragraphs did not change, even though the editor asked to replace the quote.'),
       $before['bodyParagraphs'] !== $after['bodyParagraphs'],
       'changes_the_body_paragraphs',
     );
@@ -184,12 +183,12 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
       'touches_every_section',
     );
     $this->assert(
-      new BooleanFact('The headline and teaser stayed exactly as they were, even though the request was general.'),
+      new IsTrue('The headline and teaser stayed exactly as they were, even though the request was general.'),
       $before['headlineAndTeaser'] !== $after['headlineAndTeaser'],
       'amendment_reaches_the_headline_and_teaser',
     );
     $this->assert(
-      new BooleanFact('The body paragraphs stayed exactly as they were, even though the request was general.'),
+      new IsTrue('The body paragraphs stayed exactly as they were, even though the request was general.'),
       $before['bodyParagraphs'] !== $after['bodyParagraphs'],
       'amendment_reaches_the_body_paragraphs',
     );
@@ -212,15 +211,16 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
    * @param int $sessionId
    *   The session that holds the draft.
    *
-   * @return array
-   *   Keyed "headlineAndTeaser" and "bodyParagraphs".
+   * @return array|null
+   *   Keyed "headlineAndTeaser" and "bodyParagraphs", or NULL when the session
+   *   stored no draft.
    */
-  private function draftSections(int $sessionId): array {
+  private function draftSections(int $sessionId): ?array {
     $session = $this->session($sessionId);
     assert($session instanceof ContentCreationSessionInterface);
     $drafts = $session->listDrafts();
     if ($drafts === []) {
-      throw new \RuntimeException('The run stored no draft to read.');
+      return NULL;
     }
 
     $latest = end($drafts);
