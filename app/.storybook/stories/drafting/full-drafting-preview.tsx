@@ -15,8 +15,8 @@ import { useState } from "react";
 import type { SessionMessage } from "../../../src/api/session-messages";
 import { CardSelectPane } from "../../../src/components/ui/card-select-pane";
 import { ArtifactPane } from "../../../src/plugins/drafting/components/artifact-pane";
-import { ContentTable } from "../../../src/plugins/drafting/components/content-table";
 import { DocumentsPanel } from "../../../src/plugins/drafting/components/documents-panel";
+import { DraftPreview } from "../../../src/plugins/drafting/components/draft-preview";
 import { DraftRail } from "../../../src/plugins/drafting/components/draft-rail";
 import { DraftingThread } from "../../../src/plugins/drafting/components/drafting-thread";
 import {
@@ -455,7 +455,7 @@ export function FullDraftingPreview() {
   const [toneId, setToneId] = useState(defaultToneId);
   const documents = useDraftingDocuments();
   const template = useDraftingTemplate();
-  const { draftedFields } = useDraftingSlice();
+  const { draftedFields, activeDraftVersion } = useDraftingSlice();
   // Mirror the root component: the pane only exists with an artifact.
   const hasArtifact = Object.keys(draftedFields).length > 0;
 
@@ -554,9 +554,15 @@ export function FullDraftingPreview() {
 
         {/* Middle panel: artifact pane with the open draft. The seeded
             transcript always carries drafts, so the rail can restore it. */}
-        {hasArtifact && (
+        {hasArtifact && activeDraftVersion !== null && (
           <ArtifactPane canCollapse>
-            <ContentTable />
+            <DraftPreview
+              sessionId="dev-session"
+              versionId={activeDraftVersion}
+              createdAt={null}
+              isSaved={false}
+              onSave={() => {}}
+            />
           </ArtifactPane>
         )}
 
