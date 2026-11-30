@@ -41,8 +41,8 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
     $this->assertFalse($access_handler->createAccess('drafting', $viewer, ['content_type' => 'oe_news']));
     $this->assertTrue($access_handler->createAccess('drafting', $admin, ['content_type' => 'oe_news']));
 
-    // Without 'use oe ai assistant', content-type create permission alone no
-    // longer grants session create access, closing the orphaned-session gap.
+    // The content type create permission is not enough on its own: without
+    // 'use oe ai assistant' the session would be orphaned at birth.
     $this->assertFalse($access_handler->createAccess('drafting', $gateless_author, ['content_type' => 'oe_news']));
     $this->assertFalse($access_handler->createAccess('drafting', $gateless_author));
   }
@@ -67,18 +67,18 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
     $private_session = $this->createSession($owner);
     $shared_session = $this->createSession($owner, $node);
 
-    // No node yet: pre-save fallback is the content_type create permission,
-    // not ownership (see testPreSaveFallbackUsesContentTypePermission for
-    // the full matrix) — the owner still passes because they hold it.
+    // With no node yet, the content_type create permission is the tier that
+    // decides, not ownership (testPreSaveFallbackUsesContentTypePermission
+    // has the full matrix). The owner passes because they hold it.
     $this->assertTrue($private_session->access('view', $owner));
     $this->assertTrue($private_session->access('update', $owner));
     $this->assertFalse($private_session->access('view', $viewer));
     $this->assertFalse($private_session->access('update', $viewer));
 
-    // Node-based collaboration: an account with node access can see the
-    // session once it has a node, whether or not they own it — but only if
-    // they also hold 'use oe ai assistant'. $viewer has node access via
-    // 'access content' but lacks that permission, so it stays forbidden.
+    // Once the session has a node, anyone who can edit that node can work on
+    // it, owner or not, as long as they also hold 'use oe ai assistant'.
+    // $viewer has node view access through 'access content' but not that
+    // permission, so it stays forbidden.
     $this->assertFalse($shared_session->access('view', $viewer));
     $this->assertFalse($shared_session->access('update', $viewer));
     $this->assertTrue($shared_session->access('view', $collaborator));
@@ -86,10 +86,9 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
     $this->assertTrue($shared_session->access('view', $owner));
     $this->assertTrue($shared_session->access('update', $owner));
 
-    // The create-permission tier only falls back while the session has no
-    // node (see testContentTypeFallbackOnlyAppliesBeforePublication); $node
-    // here exists, so an account with no real node access is denied even
-    // though it holds 'create oe_news content'.
+    // The create-permission tier only applies while there is no node (see
+    // testContentTypeFallbackOnlyAppliesBeforePublication). $node exists
+    // here, so 'create oe_news content' without real node access is denied.
     $fallbackCollaborator = $this->createUser(['use oe ai assistant', 'create oe_news content']);
     $this->assertFalse($shared_session->access('view', $fallbackCollaborator));
     $this->assertFalse($shared_session->access('update', $fallbackCollaborator));
@@ -101,11 +100,10 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
-   * Tests node/content-type/ownership access alone is not enough.
+   * Tests node, content type and ownership access alone are not enough.
    *
-   * 'use oe ai assistant' gates the whole feature per its own permission
-   * description ("Access the AI Assistant tab on nodes and use its API
-   * endpoints"); none of the other collaboration tiers may bypass it.
+   * 'use oe ai assistant' gates the whole feature, so none of the
+   * collaboration tiers may get round it.
    */
   public function testUseAiAssistantPermissionIsRequired(): void {
     $node_collaborator = $this->createUser(['access content', 'edit any oe_news content']);
@@ -118,9 +116,9 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
     $shared_session = $this->createSession($node_owner, $node);
     $owned_session = $this->createSession($owner_without_permission);
 
-    // Node access and content-type create access both fail to grant session
-    // access without 'use oe ai assistant', even though each alone would
-    // pass in testEntityAccess() when paired with it.
+    // Neither node access nor the content type create permission grants
+    // session access without 'use oe ai assistant', though each of them
+    // passes in testEntityAccess() when paired with it.
     $this->assertFalse($shared_session->access('view', $node_collaborator));
     $this->assertFalse($shared_session->access('update', $node_collaborator));
     $this->assertFalse($shared_session->access('view', $content_type_collaborator));
@@ -130,7 +128,7 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
     $this->assertFalse($owned_session->access('view', $owner_without_permission));
     $this->assertFalse($owned_session->access('update', $owner_without_permission));
 
-    // The site-wide admin permission still bypasses the gate, unaffected.
+    // 'administer ai editorial sessions' still gets through the gate.
     $this->assertTrue($shared_session->access('view', $admin));
     $this->assertTrue($shared_session->access('update', $admin));
   }
@@ -155,9 +153,8 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
     $published_node = $this->createPublishedNode('oe_news', 'Published node');
     $published_session = $this->createSession($creator, $published_node);
 
-    // No node at all, or a reference to a node that no longer resolves: both
-    // read as getNode() === NULL, so the content_type permission still
-    // collaborates.
+    // No node at all and a reference to a deleted node both read as
+    // getNode() === NULL, so the content_type permission still counts.
     $this->assertNull($nodeless_session->getNode());
     $this->assertTrue($nodeless_session->access('view', $fallbackCollaborator));
     $this->assertTrue($nodeless_session->access('update', $fallbackCollaborator));
@@ -166,11 +163,10 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
     $this->assertTrue($deleted_node_session->access('view', $fallbackCollaborator));
     $this->assertTrue($deleted_node_session->access('update', $fallbackCollaborator));
 
-    // Once a node exists, even unpublished, the content_type permission
-    // alone no longer suffices; real node access (or ownership) is
-    // required. Without it, $fallbackCollaborator is denied even though
-    // the node is still a draft — this is what keeps a bundle-wide create
-    // permission from reading or resetting another editor's session.
+    // Once a node exists, even an unpublished one, the content_type
+    // permission is no longer enough: it takes real node access or
+    // ownership. This is what stops a bundle-wide create permission from
+    // reading or resetting another editor's session.
     $this->assertFalse($unpublished_session->access('view', $fallbackCollaborator));
     $this->assertFalse($unpublished_session->access('update', $fallbackCollaborator));
 
@@ -263,8 +259,8 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
     $this->assertArrayHasKey($shared_session->id(), $ids);
     $this->assertArrayNotHasKey($private_session->id(), $ids);
 
-    // Node view access alone does not collaborate; this mirrors the
-    // entity-level check, which requires update.
+    // Node view access is not enough, the same as at the entity level, where
+    // the check asks for node update.
     $this->container->get('current_user')->setAccount($viewOnly);
     $view_only_ids = $this->container->get('entity_type.manager')
       ->getStorage('ai_editorial_session')
@@ -367,10 +363,9 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
     ConfigurableLanguage::createFromLangcode('fr')->save();
     \Drupal::service('content_translation.manager')->setEnabled('node', 'oe_news', TRUE);
 
-    // 'create oe_news content' is what actually reaches the remaining
-    // content_type_node_data join (the content_type fallback tier); without
-    // it $creatable_types is empty and that join is never added to the
-    // query, so the de-duplication this test exists for goes untested.
+    // 'create oe_news content' is what pulls in the content_type_node_data
+    // join, and that join is where a translated node could duplicate rows.
+    // Without the permission there is no join and nothing to de-duplicate.
     $editor = $this->createUser([
       'use oe ai assistant',
       'access content',
@@ -396,12 +391,10 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
   /**
    * Tests chat, reset and document actions deny a view-only collaborator.
    *
-   * $viewOnly can see the attached node ('access content') but not edit it,
-   * so it already fails access('view') and access('update') per
-   * testEntityAccess(). checkSessionAccess() checks node 'update' access for
-   * both the session 'view' and 'update' operations (there is no tier that
-   * grants one without the other), so 'list-documents', which only asks for
-   * session 'view', is denied here for the same reason as the rest.
+   * $viewOnly can see the attached node but not edit it, so it fails both
+   * access('view') and access('update'): checkSessionAccess() asks for node
+   * update either way. That is why 'list-documents', which only needs
+   * session 'view', is refused along with the rest.
    */
   #[DataProvider('viewOnlySessionActionProvider')]
   public function testViewOnlyUserDeniedOnSessionActions(string $action): void {
@@ -445,9 +438,9 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
   /**
    * Builds the request each action needs to reach its own access check.
    *
-   * Both resolveDocumentRepository() and extractUserMessage() run before
-   * loadSession(), so the body must clear those first or the action throws
-   * a 400 before the 403 this test is after.
+   * resolveDocumentRepository() and extractUserMessage() both run before
+   * loadSession(), so the body has to satisfy them first. Otherwise the
+   * action throws a 400 before we get to the 403 this test is after.
    */
   private function createSessionActionRequest(string $action, string $sessionId): Request {
     if ($action === 'add-document') {

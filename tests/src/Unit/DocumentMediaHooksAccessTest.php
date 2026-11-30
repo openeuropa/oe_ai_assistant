@@ -159,10 +159,6 @@ class DocumentMediaHooksAccessTest extends UnitTestCase {
 
   /**
    * Tests ai_context_document creation is forbidden through this gate.
-   *
-   * The drafting plugin's own upload flow never calls createAccess(), so
-   * this cannot block it; it only closes generic create routes (/media/add
-   * and similar) which have no session to validate a document against.
    */
   public function testCreateAccessContextDocumentBundleIsForbidden(): void {
     $account = $this->createMock(AccountInterface::class);

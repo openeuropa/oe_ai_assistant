@@ -12,11 +12,11 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * Restricts node types to those with at least one enabled drafting template.
  *
  * Candidates are the node types that appear as content_type on an enabled
- * ai_drafting_template config entity, further narrowed to the ones the
- * current user may actually create: node_type is a config entity, so its
- * own query has no per-row access filtering, and 'create %s content' is an
- * account permission rather than a property this plugin's query could
- * condition on. When no bundle has one, the query returns no candidates.
+ * ai_drafting_template config entity, narrowed to the ones the current user
+ * may create. That last filter happens in PHP rather than in
+ * buildEntityQuery(), since 'create <bundle> content' is an account
+ * permission and not something a node_type query can condition on. When no
+ * bundle has an enabled template, the query returns no candidates.
  */
 #[EntityReferenceSelection(
   id: 'ai_draftable_node_type_selection',

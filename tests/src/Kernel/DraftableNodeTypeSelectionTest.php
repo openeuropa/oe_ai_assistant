@@ -70,8 +70,8 @@ class DraftableNodeTypeSelectionTest extends KernelTestBase {
     $this->installConfig(['oe_ai_assistant_test']);
     $this->container->get('config.typed')->clearCachedDefinitions();
 
-    // Full create access by default, so the other tests isolate the
-    // template dimension; testLimitedCreateAccessNarrowsResult overrides it.
+    // Create access to both bundles, so the other tests only vary the
+    // templates. testLimitedCreateAccessNarrowsResult overrides this.
     $this->setUpCurrentUser([], ['access content', 'create oe_news content', 'create oe_contact content']);
   }
 

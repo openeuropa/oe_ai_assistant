@@ -55,9 +55,10 @@ class AiEditorialSessionAddForm extends ContentEntityForm {
       $chosenType = $chosenType[0]['target_id'] ?? ($chosenType['target_id'] ?? NULL);
     }
 
-    // A required select with exactly one valid option is pre-selected by
-    // the browser without firing 'change', so updateTemplateElement's AJAX
-    // is never triggered.
+    // A required select with a single option comes back pre-selected by the
+    // browser, and no 'change' event fires, so the AJAX callback never runs.
+    // Treat that option as chosen here, otherwise the template widget would
+    // never be scoped to a bundle.
     if ($chosenType === NULL && $this->entity->get('content_type')->isEmpty()) {
       $options = $this->getDraftableContentTypeOptions();
       if (count($options) === 1) {
@@ -142,9 +143,8 @@ class AiEditorialSessionAddForm extends ContentEntityForm {
   /**
    * Returns the content_type options the widget will render.
    *
-   * Delegates to the field's own selection handler
-   * (ai_draftable_node_type_selection) instead of re-implementing its query,
-   * so this always matches exactly what the real widget offers.
+   * We go through the field's own selection handler, so this list always
+   * matches what the widget itself offers.
    *
    * @return array<string, string>
    *   A map of node type IDs to labels.
