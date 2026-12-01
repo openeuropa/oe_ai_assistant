@@ -81,14 +81,17 @@ final class AmendContentNode extends GroupDraftingNodeBase {
       yield new CustomStreamEvent('amend-failed', [
         'callId' => $callId,
         'sourceVersion' => $sourceVersion,
+        'group' => '',
         'error' => $message,
       ]);
 
       $this->recordFailure($resources, $callId, $sourceVersion, $message);
 
+      // No 'version': this call wrote no draft, and the transcript would
+      // show the source draft in its place.
       $state->set(ToolWorkflowInterface::RESULT_KEY, [
         'error' => $message,
-        'version' => $sourceVersion,
+        'amends' => $sourceVersion,
         'status' => 'failed',
       ]);
 

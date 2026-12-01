@@ -213,7 +213,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
       [
         'error' => 'Draft 1.0 has no group(s) named no_such_group. Available'
         . ' groups: main_fields, field_content_paragraphs.',
-        'version' => '1.0',
+        'amends' => '1.0',
         'status' => 'failed',
       ],
       $results[1]['result'],
@@ -243,7 +243,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
       [
         'error' => 'Draft 1.0 has no group(s) named no_such_group. Available'
         . ' groups: main_fields, field_content_paragraphs.',
-        'version' => '1.0',
+        'amends' => '1.0',
         'status' => 'failed',
       ],
       $results[1]['result'],
@@ -299,7 +299,7 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
     $this->turn($session, 'Fix the title of draft 1.');
 
     $this->assertSame(
-      ['error' => 'Draft 1.0 does not exist in this session.', 'version' => '1.0', 'status' => 'failed'],
+      ['error' => 'Draft 1.0 does not exist in this session.', 'amends' => '1.0', 'status' => 'failed'],
       $session->conversationToolResults()[0]['result'],
     );
     $this->assertSame([], $session->listDrafts());

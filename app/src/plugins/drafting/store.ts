@@ -29,7 +29,8 @@ const PLUGIN_ID = "drafting";
  * record reaches the browser on the next reload.
  */
 export interface DraftRunProgress {
-  version: string;
+  /** Null for an amendment that failed before it wrote a version. */
+  version: string | null;
   status: DraftRunStatus;
   groups: DraftGroupProgress[];
   /** What the editor set up, as the run read it when it started. */

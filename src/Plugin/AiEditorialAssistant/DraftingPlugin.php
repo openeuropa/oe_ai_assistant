@@ -635,11 +635,11 @@ class DraftingPlugin extends AiAssistantPluginBase {
     }
 
     if (!isset($result['version'])) {
-      // The card reads a result with no version as a fields map, and draws
-      // a draft nobody wrote. A later turn settles the open call with the
-      // interruption the library reports, which arrives as content blocks.
-      // So the failure here carries the text of those blocks.
-      return self::failedDraft(MessageContent::toText((array) ($result['blocks'] ?? [])));
+      // No version means no draft. Keep the call's own error, or else the
+      // text of the interruption a later turn settled it with.
+      return self::failedDraft(is_string($result['error'] ?? NULL)
+        ? $result['error']
+        : MessageContent::toText((array) ($result['blocks'] ?? [])));
     }
 
     return $session->getDraftRun((string) $result['version']) ?? $result;

@@ -247,6 +247,23 @@ export function useDraftingRuntime() {
           group: string;
           error: string;
         };
+        // An amendment that fails up front has no run yet.
+        const { runs } = getDraftingState();
+        if (!runs[failure.callId]) {
+          setDraftingState({
+            runs: {
+              ...runs,
+              [failure.callId]: {
+                version: null,
+                status: "failed",
+                groups: [],
+                context: null,
+                error: failure.error,
+              },
+            },
+          });
+          return;
+        }
         updateRun(failure.callId, (run) => ({
           ...run,
           status: "failed",
