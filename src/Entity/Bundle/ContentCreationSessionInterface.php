@@ -79,6 +79,19 @@ interface ContentCreationSessionInterface extends AiEditorialSessionInterface {
   public function getFieldGroups(): array;
 
   /**
+   * Returns a copy using the tone, template and documents a draft recorded.
+   *
+   * Documents no longer attached are left out.
+   *
+   * @param array $context
+   *   The context the draft recorded: tone, template and documents.
+   *
+   * @return static
+   *   The copy.
+   */
+  public function withDraftContext(array $context): static;
+
+  /**
    * Counts the drafts already stored for this session.
    */
   public function countDrafts(): int;

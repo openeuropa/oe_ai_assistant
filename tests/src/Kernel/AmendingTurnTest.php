@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Drupal\Tests\oe_ai_assistant\Kernel;
 
 use Drupal\ai_neuron\Agent\NeuronAgentManagerInterface;
+use Drupal\file\Entity\File;
+use Drupal\media\Entity\Media;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant_test\Plugin\AiProvider\MockAiProvider;
 use Drupal\oe_ai_assistant_test\Plugin\AiProvider\MockResponse;
+use Drupal\taxonomy\Entity\Term;
 use NeuronAI\Agent\AgentState;
 use NeuronAI\Chat\Messages\UserMessage;
 
@@ -193,6 +196,75 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
+   * A revision keeps the tone of the draft it amends.
+   */
+  public function testAmendmentKeepsTheSourceTone(): void {
+    $formal = Term::create([
+      'vid' => 'oe_ai_tone',
+      'name' => 'Formal',
+      'field_oe_ai_prompt' => 'Use institutional language.',
+    ]);
+    $formal->save();
+    $casual = Term::create([
+      'vid' => 'oe_ai_tone',
+      'name' => 'Casual',
+      'field_oe_ai_prompt' => 'Keep it light.',
+    ]);
+    $casual->save();
+
+    $session = $this->createSession($this->createUser());
+    $session->set('tone', $formal->id())->save();
+
+    MockAiProvider::reset();
+    $this->enqueueTurn();
+    $this->turn($session, 'Please draft it, go ahead.');
+
+    $session->set('tone', $casual->id())->save();
+    // brief() is cached per object; a real turn loads the session fresh.
+    $session = $this->container->get('entity_type.manager')
+      ->getStorage('ai_editorial_session')
+      ->loadUnchanged($session->id());
+
+    MockAiProvider::reset();
+    $this->enqueueAmend('1.0');
+    $this->turn($session, 'Make the title punchier.');
+
+    $this->assertSame('Formal', $session->getDraftRun('1.1')['context']['tone']['label']);
+
+    $drafterPrompts = array_filter(
+      array_column(MockAiProvider::getCallLog(), 'system_prompt'),
+      static fn (string $prompt): bool => str_contains($prompt, 'You are a content generator'),
+    );
+    $this->assertNotEmpty($drafterPrompts);
+    foreach ($drafterPrompts as $prompt) {
+      $this->assertStringContainsString('- Tone: Formal', $prompt);
+    }
+  }
+
+  /**
+   * The draft context leaves out documents attached after the draft.
+   */
+  public function testDraftContextLeavesOutLaterDocuments(): void {
+    $this->installSchema('file', ['file_usage']);
+    $session = $this->createSession($this->createUser());
+    $drafted = $this->attachDocument($session, 'drafted.txt');
+    $context = [
+      'tone' => ['id' => '1', 'label' => 'Formal', 'prompt' => 'Be formal.'],
+      'template' => NULL,
+      'documents' => [['id' => $drafted->id()]],
+    ];
+    $this->attachDocument($session, 'later.txt');
+
+    $draftSession = $this->container->get('entity_type.manager')
+      ->getStorage('ai_editorial_session')
+      ->loadUnchanged($session->id())
+      ->withDraftContext($context);
+
+    $this->assertSame([(string) $drafted->id()], array_map('strval', array_column($draftSession->getDocuments(), 'id')));
+    $this->assertSame('Formal', $draftSession->getTone()['label']);
+  }
+
+  /**
    * Naming only groups absent from the draft's schema fails cleanly.
    */
   public function testAmendingOnlyUnknownGroupNamesReportsFailureWithoutDrafting(): void {
@@ -303,6 +375,25 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
       $session->conversationToolResults()[0]['result'],
     );
     $this->assertSame([], $session->listDrafts());
+  }
+
+  /**
+   * Attaches a context document to the session.
+   */
+  private function attachDocument(AiEditorialSessionInterface $session, string $name): Media {
+    file_put_contents('public://' . $name, 'contents');
+    $file = File::create(['uri' => 'public://' . $name, 'filename' => $name, 'status' => 1]);
+    $file->save();
+    $media = Media::create([
+      'bundle' => 'ai_context_document',
+      'name' => $name,
+      'status' => 1,
+      'oe_ai_context_document' => ['target_id' => $file->id()],
+      'oe_ai_session' => ['target_id' => $session->id()],
+    ]);
+    $media->save();
+
+    return $media;
   }
 
   /**

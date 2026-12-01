@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Nodes;
 
 use Drupal\Component\Utility\Crypt;
+use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
 use Drupal\oe_ai_assistant\Neuron\Chat\Messages\EditorialAssistantMessage;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\Drafting\Nodes\ValidateNode;
@@ -27,6 +28,9 @@ abstract class GroupDraftingNodeBase extends Node {
    *   The run this draft belongs to.
    * @param string $task
    *   What to tell the drafter.
+   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface|null $session
+   *   The session the drafter reads its tone and documents from. Defaults to
+   *   the run's session.
    *
    * @return array
    *   The field values the drafter wrote.
@@ -34,9 +38,9 @@ abstract class GroupDraftingNodeBase extends Node {
    * @throws \Drupal\oe_ai_assistant\Exception\SchemaRetriesExhaustedException
    *   When no answer of the drafter matched the group schema.
    */
-  protected function draftGroup(DraftContentResources $resources, array $group, string $run, string $task): array {
+  protected function draftGroup(DraftContentResources $resources, array $group, string $run, string $task, ?ContentCreationSessionInterface $session = NULL): array {
     $state = $resources->workflows->createWorkflow('draft_group', [], [
-      'session' => $resources->session,
+      'session' => $session ?? $resources->session,
       'group' => (string) $group['groupId'],
       'schema' => (array) $group['schemaSlice'],
       'task' => $task,
@@ -44,6 +48,31 @@ abstract class GroupDraftingNodeBase extends Node {
     ])->run();
 
     return (array) $state->get(ValidateNode::FIELDS_KEY, []);
+  }
+
+  /**
+   * What the editor set up, as a draft of this run records it.
+   *
+   * We store the labels next to the IDs, so a draft keeps
+   * what the editor saw even if a term or a template is renamed later. The
+   * file name and the extracted text are dropped, because a draft records
+   * which documents were used and not what they contain.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
+   *   The session to read it from.
+   *
+   * @return array
+   *   The snapshot.
+   */
+  protected function snapshot(ContentCreationSessionInterface $session): array {
+    return [
+      'tone' => $session->getTone(),
+      'template' => $session->getTemplate(),
+      'documents' => array_map(static function (array $document): array {
+        unset($document['filename'], $document['extract']);
+        return $document;
+      }, $session->getDocuments()),
+    ];
   }
 
   /**

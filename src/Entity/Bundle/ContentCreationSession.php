@@ -76,6 +76,24 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
   /**
    * {@inheritdoc}
    */
+  public function withDraftContext(array $context): static {
+    $ids = array_map('strval', array_column((array) ($context['documents'] ?? []), 'id'));
+    $session = clone $this;
+    $session->brief = [
+      'tone' => $context['tone'] ?? NULL,
+      'template' => $context['template'] ?? NULL,
+      'documents' => array_values(array_filter(
+        $this->getDocuments(),
+        static fn (array $document): bool => in_array((string) ($document['id'] ?? ''), $ids, TRUE),
+      )),
+    ] + $this->brief();
+
+    return $session;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function countDrafts(): int {
     return count($this->draftResults());
   }

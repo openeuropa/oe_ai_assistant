@@ -101,13 +101,15 @@ final class AmendContentNode extends GroupDraftingNodeBase {
     // nextMinorVersion() isn't stable across retries: it returns the next
     // minor up once a draft is stored under this major. If this step is
     // re-run, we'd tell the editor "Draft 1.1" and then store it as "Draft
-    // 1.2". Memoizing per call id pins the version to the first reading.
+    // 1.2". Memoizing per call ID pins the version to the first reading.
     $version = (string) $this->memoize(
       'version.' . $callId,
       fn (): string => $resources->session->nextMinorVersion($sourceVersion),
     );
     $run = $this->runId('amend', $version);
-    $context = $source['context'];
+    // A revision keeps its source's editorial context.
+    $session = $resources->session->withDraftContext((array) ($source['context'] ?? []));
+    $context = $this->snapshot($session);
     $fields = $source['fields'];
 
     $progress = [];
@@ -161,7 +163,7 @@ final class AmendContentNode extends GroupDraftingNodeBase {
             . 'Amend the fields of the provided schema to follow that request.'
             . ' Keep anything it does not mention as it already is.';
 
-          $answer = $this->draftGroup($resources, $group, $run, $task);
+          $answer = $this->draftGroup($resources, $group, $run, $task, $session);
           $answer = $this->memoize('group.' . $callId . '.' . $groupId, static fn (): array => $answer);
         }
 

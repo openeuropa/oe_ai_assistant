@@ -74,7 +74,7 @@ final class DraftContentNode extends GroupDraftingNodeBase {
     // The card the editor watches and the stored draft must show the same
     // setup, and snapshot() can throw. So it is read once here, before the
     // first group, and the catch block reuses what it returned.
-    $context = $this->snapshot($resources);
+    $context = $this->snapshot($resources->session);
 
     // The editor should see every group of the content type from the start,
     // not one row turning up at a time. So the rows of the card are built
@@ -260,31 +260,6 @@ final class DraftContentNode extends GroupDraftingNodeBase {
     $state->set(ToolWorkflowInterface::RESULT_KEY, $result);
 
     return new StopEvent();
-  }
-
-  /**
-   * What the editor set up, as a draft of this run records it.
-   *
-   * The labels are stored next to the ids, as they read now, so a draft keeps
-   * what the editor saw even if a term or a template is renamed later. The
-   * file name and the extracted text are dropped, because a draft records
-   * which documents were used and not what they contain.
-   *
-   * @param \Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources $resources
-   *   What this run shares.
-   *
-   * @return array
-   *   The snapshot.
-   */
-  private function snapshot(DraftContentResources $resources): array {
-    return [
-      'tone' => $resources->session->getTone(),
-      'template' => $resources->session->getTemplate(),
-      'documents' => array_map(static function (array $document): array {
-        unset($document['filename'], $document['extract']);
-        return $document;
-      }, $resources->session->getDocuments()),
-    ];
   }
 
   /**
