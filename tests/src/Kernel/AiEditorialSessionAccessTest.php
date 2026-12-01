@@ -438,7 +438,7 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
   /**
    * Builds the request each action needs to reach its own access check.
    *
-   * resolveDocumentRepository() and extractUserMessage() both run before
+   * Both resolveDocumentRepository() and extractUserMessage() run before
    * loadSession(), so the body has to satisfy them first. Otherwise the
    * action throws a 400 before we get to the 403 this test is after.
    */
