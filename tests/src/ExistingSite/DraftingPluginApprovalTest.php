@@ -365,7 +365,9 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
     $this->askToSave($session, 1);
     $owner = $this->loggedInUser;
 
-    $this->loginUser($this->createUser(['use oe ai assistant', 'create oe_news content']));
+    // Leave out 'create oe_news content'. The session has no node yet, so
+    // that permission alone would make this user a collaborator.
+    $this->loginUser($this->createUser(['use oe ai assistant']));
 
     $result = $this->httpPost('/api/ai/plugins/drafting/get-messages', ['sessionId' => $session->id()]);
     $this->assertSame(403, $result['status']);

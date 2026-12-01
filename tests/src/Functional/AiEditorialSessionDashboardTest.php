@@ -370,6 +370,7 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
    */
   public function testSessionSubpagesCheckAccessToTheSession(): void {
     $permissions = [
+      'use oe ai assistant',
       'view_update own sessions',
       'access content',
       'access ai editorial session neuron history',
@@ -386,7 +387,7 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
     $this->drupalGet($session->toUrl('activity'));
     $this->assertSession()->statusCodeEquals(200);
 
-    // The other user holds both permissions, so a 403 here can only come
+    // The other user holds the same permissions, so a 403 here can only come
     // from the _entity_access requirement on a session they don't own.
     $this->drupalLogin($other_user);
     $this->drupalGet($session->toUrl('history'));

@@ -389,7 +389,7 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
-   * Tests chat, reset and document actions deny a view-only collaborator.
+   * Tests chat, template and document actions deny a view-only collaborator.
    *
    * $viewOnly can see the attached node but not edit it, so it fails both
    * access('view') and access('update'): checkSessionAccess() asks for node
@@ -427,7 +427,7 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
   public static function viewOnlySessionActionProvider(): array {
     return [
       'chat' => ['chat'],
-      'reset' => ['reset'],
+      'set-template' => ['set-template'],
       'add-document' => ['add-document'],
       'list-documents' => ['list-documents'],
       'remove-document' => ['remove-document'],
@@ -438,9 +438,9 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
   /**
    * Builds the request each action needs to reach its own access check.
    *
-   * Both resolveDocumentRepository() and extractUserMessage() run before
-   * loadSession(), so the body has to satisfy them first. Otherwise the
-   * action throws a 400 before we get to the 403 this test is after.
+   * The document actions run resolveDocumentRepository() before
+   * loadSession(), so the body has to name a valid category first. Otherwise
+   * the action throws a 400 before we get to the 403 this test is after.
    */
   private function createSessionActionRequest(string $action, string $sessionId): Request {
     if ($action === 'add-document') {
@@ -449,9 +449,6 @@ class AiEditorialSessionAccessTest extends AiEditorialSessionKernelTestBase {
     }
 
     $body = ['sessionId' => $sessionId, 'category' => 'context'];
-    if ($action === 'chat') {
-      $body['message'] = 'Hello';
-    }
     if ($action === 'remove-document' || $action === 'extract-document') {
       $body['documentId'] = '1';
     }

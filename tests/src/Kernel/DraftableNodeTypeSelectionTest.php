@@ -151,4 +151,24 @@ class DraftableNodeTypeSelectionTest extends KernelTestBase {
     $this->assertSame(['oe_news'], array_values($valid));
   }
 
+  /**
+   * Tests the limit and the count only apply to bundles the user can create.
+   *
+   * Sorted by type, oe_contact comes first but the user can't create it. If
+   * we filtered after the limit, it would take the only slot and leave
+   * nothing.
+   */
+  public function testLimitAndCountSkipUncreatableBundles(): void {
+    $this->setUpCurrentUser([], ['access content', 'create oe_news content']);
+    $handler = $this->container->get('plugin.manager.entity_reference_selection')
+      ->getInstance([
+        'target_type' => 'node_type',
+        'handler' => 'ai_draftable_node_type_selection',
+        'sort' => ['field' => 'type', 'direction' => 'ASC'],
+      ]);
+
+    $this->assertSame(['oe_news'], array_keys($handler->getReferenceableEntities(NULL, 'CONTAINS', 1)['node_type'] ?? []));
+    $this->assertSame(1, (int) $handler->countReferenceableEntities());
+  }
+
 }

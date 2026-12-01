@@ -12,6 +12,7 @@ use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\DependencyInjection\AutowireTrait;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\media\MediaInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Service\Drafting\DocumentExtractionProcessorInterface;
@@ -37,6 +38,7 @@ final class DocumentMediaHooks {
     private readonly DocumentExtractionProcessorInterface $processor,
     private readonly Connection $database,
     private readonly SessionAccessQueryAlterInterface $sessionAccessQueryAlter,
+    private readonly AccountProxyInterface $currentUser,
   ) {}
 
   /**
@@ -82,8 +84,10 @@ final class DocumentMediaHooks {
     if (!$session instanceof AiEditorialSessionInterface) {
       // The session reference is required, so we only get here if a session
       // was deleted and its documents outlived it. Forbid those rather than
-      // leave them readable by anyone with 'view media'.
-      return AccessResult::forbidden('Document has no associated session.')
+      // leave them readable by anyone with 'view media', but let a session
+      // administrator through so the leftovers can still be cleaned up.
+      return AccessResult::forbiddenIf(!$account->hasPermission('administer ai editorial sessions'), 'Document has no associated session.')
+        ->cachePerPermissions()
         ->addCacheableDependency($media);
     }
 
@@ -91,7 +95,8 @@ final class DocumentMediaHooks {
 
     $session_access = $session->access($session_operation, $account, TRUE);
     return AccessResult::forbiddenIf(!$session_access->isAllowed())
-      ->inheritCacheability($session_access);
+      ->inheritCacheability($session_access)
+      ->addCacheableDependency($media);
   }
 
   /**
@@ -103,15 +108,54 @@ final class DocumentMediaHooks {
       return;
     }
 
+    // Like mediaAccess(), let administrators see orphaned documents. Their
+    // session is gone, so the subquery below would never match them.
+    if ($this->currentUser->hasPermission('administer ai editorial sessions')) {
+      return;
+    }
+
+    // Entity queries alias the media table 'base_table', but Views uses the
+    // table name and may join media in through a relationship. So, like
+    // core's node access alter, we filter every media table in the query.
+    $tables = &$query->getTables();
+    foreach ($tables as $alias => $table_info) {
+      if (!is_string($table_info['table']) || !in_array($table_info['table'], ['media', 'media_field_data'], TRUE)) {
+        continue;
+      }
+
+      $accessible = $query->orConditionGroup()
+        ->condition("$alias.bundle", 'ai_context_document', '!=')
+        ->condition("$alias.mid", $this->buildAccessibleDocumentQuery(), 'IN');
+
+      if (empty($table_info['join type'])) {
+        $query->condition($accessible);
+        continue;
+      }
+
+      // For a joined media table, put the check in the join condition so an
+      // inaccessible document comes back as NULL instead of dropping the row
+      // it's joined to.
+      $join_condition = $query->andConditionGroup()->condition($accessible);
+      $join_condition->where($table_info['condition'], $table_info['arguments']);
+      $tables[$alias]['arguments'] = [];
+      $tables[$alias]['condition'] = $join_condition;
+    }
+  }
+
+  /**
+   * Builds a subquery of the context document IDs the current user may see.
+   *
+   * We use an IN subquery because a join would match one row per translation
+   * and inflate counts and pager totals.
+   */
+  private function buildAccessibleDocumentQuery(): SelectInterface {
     $accessible_sessions = $this->database->select('ai_editorial_session', 'base_table')
       ->fields('base_table', ['id']);
     $this->sessionAccessQueryAlter->queryAiEditorialSessionAccessAlter($accessible_sessions);
 
-    $query->leftJoin('media__oe_ai_session', 'document_session', '%alias.entity_id = base_table.mid AND %alias.revision_id = base_table.vid');
-
-    $query->condition($query->orConditionGroup()
-      ->condition('base_table.bundle', 'ai_context_document', '!=')
-      ->condition('document_session.oe_ai_session_target_id', $accessible_sessions, 'IN'));
+    return $this->database->select('media__oe_ai_session', 'document_session')
+      ->fields('document_session', ['entity_id'])
+      ->condition('document_session.oe_ai_session_target_id', $accessible_sessions, 'IN');
   }
 
   /**

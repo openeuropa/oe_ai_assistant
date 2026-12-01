@@ -9,6 +9,7 @@ use Drupal\Core\Database\Connection;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Field\EntityReferenceFieldItemListInterface;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\media\MediaInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Hook\DocumentMediaHooks;
@@ -37,10 +38,11 @@ class DocumentMediaHooksAccessTest extends UnitTestCase {
       $this->createMock(DocumentExtractionProcessorInterface::class),
       $this->createMock(Connection::class),
       $this->createMock(SessionAccessQueryAlterInterface::class),
+      $this->createMock(AccountProxyInterface::class),
     );
 
-    // mediaCreateAccess() calls cachePerPermissions(), whose assert()
-    // validates the context token through this service.
+    // cachePerPermissions() calls assert(), which validates the context token
+    // through this service.
     $cacheContextsManager = $this->getMockBuilder('Drupal\Core\Cache\Context\CacheContextsManager')
       ->disableOriginalConstructor()
       ->getMock();
@@ -69,7 +71,7 @@ class DocumentMediaHooksAccessTest extends UnitTestCase {
     $media = $this->createMock(MediaInterface::class);
     $media->method('bundle')->willReturn($bundle);
     $media->method('getCacheContexts')->willReturn([]);
-    $media->method('getCacheTags')->willReturn([]);
+    $media->method('getCacheTags')->willReturn(['media:1']);
     $media->method('getCacheMaxAge')->willReturn(-1);
 
     if ($bundle === 'ai_context_document') {
@@ -103,6 +105,21 @@ class DocumentMediaHooksAccessTest extends UnitTestCase {
     $result = $this->hooks->mediaAccess($media, 'view', $account);
 
     $this->assertTrue($result->isForbidden());
+    $this->assertContains('media:1', $result->getCacheTags());
+  }
+
+  /**
+   * Tests a session administrator can still reach an orphaned document.
+   */
+  public function testOrphanedDocumentIsNeutralForSessionAdmins(): void {
+    $media = $this->mockMedia('ai_context_document', NULL);
+    $account = $this->createMock(AccountInterface::class);
+    $account->method('hasPermission')->with('administer ai editorial sessions')->willReturn(TRUE);
+
+    $result = $this->hooks->mediaAccess($media, 'delete', $account);
+
+    $this->assertTrue($result->isNeutral());
+    $this->assertContains('user.permissions', $result->getCacheContexts());
   }
 
   /**
@@ -129,6 +146,7 @@ class DocumentMediaHooksAccessTest extends UnitTestCase {
     $result = $this->hooks->mediaAccess($media, 'view', $account);
 
     $this->assertTrue($result->isNeutral());
+    $this->assertContains('media:1', $result->getCacheTags());
   }
 
   /**

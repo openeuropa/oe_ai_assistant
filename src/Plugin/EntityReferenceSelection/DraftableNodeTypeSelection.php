@@ -9,14 +9,7 @@ use Drupal\Core\Entity\Plugin\EntityReferenceSelection\DefaultSelection;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 
 /**
- * Restricts node types to those with at least one enabled drafting template.
- *
- * Candidates are the node types that appear as content_type on an enabled
- * ai_drafting_template config entity, narrowed to the ones the current user
- * may create. That last filter happens in PHP rather than in
- * buildEntityQuery(), since 'create <bundle> content' is an account
- * permission and not something a node_type query can condition on. When no
- * bundle has an enabled template, the query returns no candidates.
+ * Restricts node types to creatable ones with an enabled drafting template.
  */
 #[EntityReferenceSelection(
   id: 'ai_draftable_node_type_selection',
@@ -39,51 +32,25 @@ class DraftableNodeTypeSelection extends DefaultSelection {
     $storage = $this->entityTypeManager->getStorage('ai_drafting_template');
     $ids = $storage->getQuery()->accessCheck(FALSE)->condition('status', TRUE)->execute();
 
+    $access_handler = $this->entityTypeManager->getAccessControlHandler('node');
     $bundles = [];
     /** @var \Drupal\oe_ai_assistant\Entity\AiDraftingTemplate $template */
     foreach ($storage->loadMultiple($ids) as $template) {
-      $bundles[$template->getContentType()] = TRUE;
+      $bundle = $template->getContentType();
+      // Filter here rather than on the results, so the parent's limit and
+      // count only apply to creatable types.
+      if (!isset($bundles[$bundle]) && $access_handler->createAccess($bundle)) {
+        $bundles[$bundle] = TRUE;
+      }
     }
 
     if ($bundles === []) {
-      // No bundle has an enabled template; match nothing.
       $query->notExists($id_key);
       return $query;
     }
 
     $query->condition($id_key, array_keys($bundles), 'IN');
     return $query;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getReferenceableEntities($match = NULL, $match_operator = 'CONTAINS', $limit = 0) {
-    $options = parent::getReferenceableEntities($match, $match_operator, $limit);
-
-    $access_handler = $this->entityTypeManager->getAccessControlHandler('node');
-    foreach ($options as $bundle => $bundle_options) {
-      foreach (array_keys($bundle_options) as $type_id) {
-        if (!$access_handler->createAccess((string) $type_id)) {
-          unset($options[$bundle][$type_id]);
-        }
-      }
-      if ($options[$bundle] === []) {
-        unset($options[$bundle]);
-      }
-    }
-
-    return $options;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function validateReferenceableEntities(array $ids) {
-    $valid_ids = parent::validateReferenceableEntities($ids);
-
-    $access_handler = $this->entityTypeManager->getAccessControlHandler('node');
-    return array_filter($valid_ids, fn ($id): bool => (bool) $access_handler->createAccess((string) $id));
   }
 
 }
