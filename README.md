@@ -80,12 +80,13 @@ exist until you also build the app yourself or pull the pre-built release artifa
 
 ## Architecture
 
-A chat turn is one run of the `editorial` agent. The agent calls the drafting tool, whose work is the
-`draft_content` workflow: `WorkflowToolNode` runs that workflow in place of executing the tool, forwards what
-the run reports into the stream of the turn, and settles the call with its result. The turn then carries on to
-the inference that reports the draft. `draft_content` runs `draft_group` once per field group, to write and
-validate the fields of that group. In the diagram, rounded boxes are agents, rectangles are workflow nodes,
-orange is the streaming path and grey is stored state.
+A chat turn is one run of the `editorial` agent. The agent calls a drafting tool, whose work is a workflow:
+`drafting_draft_content` runs `draft_content`, which writes a new draft, and `drafting_amend_draft` runs
+`amend_content`, which writes the next minor version of a stored draft. `WorkflowToolNode` runs that workflow in
+place of executing the tool, forwards what the run reports into the stream of the turn, and settles the call with
+its result. The turn then carries on to the inference that reports the draft. Both workflows run `draft_group`
+once per field group they write, to draft and validate the fields of that group. In the diagram, rounded boxes
+are agents, rectangles are workflow nodes, orange is the streaming path and grey is stored state.
 
 ```mermaid
 flowchart LR
@@ -111,6 +112,11 @@ flowchart LR
     DCN["DraftContentNode<br/>groups, assemble, store"]
   end
 
+  subgraph AC["amend_content workflow, one run per call"]
+    direction TB
+    ACN["AmendContentNode<br/>named groups, seed, store next minor"]
+  end
+
   subgraph DG["draft_group workflow xN, one run per field group"]
     direction TB
     DR(["Draft<br/>GroupDrafterNeuronAgent"])
@@ -134,15 +140,20 @@ flowchart LR
 
   DP -- "chat(UserMessage, stream)" --> AS
   TN == "events() per call" ==> DCN
+  TN == "events() per call" ==> ACN
   DCN == "run() per group" ==> DR
+  ACN == "run() per named group" ==> DR
   VA == "valid: StopEvent, fields" ==> DCN
+  VA == "valid: StopEvent, fields" ==> ACN
   DCN -- "append(draft JSON)" --> DT
-  DCN -. "result: Draft N" .-> TN
-  ET -. "yield: agent chunks, data-draft-started, data-drafted-fields" .-> AD
+  ACN -- "append(draft JSON)" --> DT
+  DCN -. "result: Draft N.0" .-> TN
+  ACN -. "result: Draft N.M" .-> TN
+  ET -. "yield: agent chunks, data-draft-*, data-amend-*, data-workflow-activity" .-> AD
   RS -. "text/event-stream" .-> B
 
   class DR agent
-  class DP,AS,CN,TN,DCN,VA,RE node
+  class DP,AS,CN,TN,DCN,ACN,VA,RE node
   class B,AD,CH,RS stream
   class DT,AE store
   style ET stroke-width:3px
