@@ -74,6 +74,10 @@ paths:
     $ref: "plugins/drafting/paths.yaml#/extractDocument"
   /plugins/drafting/preview:
     $ref: "plugins/drafting/paths.yaml#/preview"
+  /plugins/drafting/save-feedback:
+    $ref: "plugins/drafting/paths.yaml#/saveFeedback"
+  /plugins/drafting/delete-feedback:
+    $ref: "plugins/drafting/paths.yaml#/deleteFeedback"
 
   # -- Plugin: echo (dev-only) --
   /plugins/echo/stream:
@@ -189,6 +193,22 @@ components:
       $ref: "plugins/drafting/schemas.yaml#/DraftingExtractDocumentRequest"
     DraftingExtractDocumentResponse:
       $ref: "plugins/drafting/schemas.yaml#/DraftingExtractDocumentResponse"
+    DraftingFeedbackType:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingFeedbackType"
+    DraftingFeedbackIssue:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingFeedbackIssue"
+    DraftingFeedback:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingFeedback"
+    DraftingSaveFeedbackRequest:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingSaveFeedbackRequest"
+    DraftingSaveFeedbackOnMessageRequest:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingSaveFeedbackOnMessageRequest"
+    DraftingSaveFeedbackOnDraftRequest:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingSaveFeedbackOnDraftRequest"
+    DraftingDeleteFeedbackRequest:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingDeleteFeedbackRequest"
+    DraftingDeleteFeedbackResponse:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingDeleteFeedbackResponse"
 
     # -- Plugin: echo --
     EchoRequest:

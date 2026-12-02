@@ -2,7 +2,7 @@ langcode: en
 status: true
 dependencies:
   config:
-    - field.field.ai_editorial_feedback.draft.feedback_comment
+    - field.field.ai_editorial_feedback.draft.remark
     - field.field.ai_editorial_feedback.draft.issues
     - field.field.ai_editorial_feedback.draft.quality
     - oe_ai_assistant.ai_editorial_feedback_type.message
@@ -29,7 +29,7 @@ content:
     third_party_settings: {  }
     weight: 5
     region: content
-  feedback_comment:
+  remark:
     type: basic_string
     label: above
     settings: {  }

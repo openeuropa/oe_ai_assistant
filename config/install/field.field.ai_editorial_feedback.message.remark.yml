@@ -2,13 +2,13 @@ langcode: en
 status: true
 dependencies:
   config:
-    - field.storage.ai_editorial_feedback.feedback_comment
+    - field.storage.ai_editorial_feedback.remark
     - oe_ai_assistant.ai_editorial_feedback_type.message
-id: ai_editorial_feedback.message.feedback_comment
-field_name: feedback_comment
+id: ai_editorial_feedback.message.remark
+field_name: remark
 entity_type: ai_editorial_feedback
 bundle: message
-label: 'Comment'
+label: Remark
 description: 'What made the reply good or bad.'
 required: false
 translatable: false

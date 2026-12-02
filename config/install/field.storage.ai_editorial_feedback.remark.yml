@@ -3,8 +3,8 @@ status: true
 dependencies:
   module:
     - oe_ai_assistant
-id: ai_editorial_feedback.feedback_comment
-field_name: feedback_comment
+id: ai_editorial_feedback.remark
+field_name: remark
 entity_type: ai_editorial_feedback
 type: string_long
 settings:

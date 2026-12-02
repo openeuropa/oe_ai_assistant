@@ -2,10 +2,10 @@ langcode: en
 status: true
 dependencies:
   config:
-    - field.storage.ai_editorial_feedback.feedback_comment
+    - field.storage.ai_editorial_feedback.remark
     - oe_ai_assistant.ai_editorial_feedback_type.draft
-id: ai_editorial_feedback.draft.feedback_comment
-field_name: feedback_comment
+id: ai_editorial_feedback.draft.remark
+field_name: remark
 entity_type: ai_editorial_feedback
 bundle: draft
 label: 'Additional feedback'

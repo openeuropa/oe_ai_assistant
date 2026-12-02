@@ -13,6 +13,7 @@ use Drupal\Core\Url;
 use Drupal\file\Upload\InputStreamFileWriterInterface;
 use Drupal\file\Upload\InputStreamUploadedFile;
 use Drupal\oe_ai_assistant\Annotation\AiEditorialAssistant;
+use Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Exception\ActionException;
 use Drupal\oe_ai_assistant\Service\Drafting\ContextDocumentRepository;
@@ -167,6 +168,8 @@ class DraftingPlugin extends AiAssistantPluginBase {
       'remove-document' => $this->removeDocument(...),
       'extract-document' => $this->extractDocument(...),
       'preview' => $this->preview(...),
+      'save-feedback' => $this->saveFeedback(...),
+      'delete-feedback' => $this->deleteFeedback(...),
     ];
   }
 
@@ -183,6 +186,8 @@ class DraftingPlugin extends AiAssistantPluginBase {
       'list-documents' => 'DraftingListDocumentsRequest',
       'remove-document' => 'DraftingRemoveDocumentRequest',
       'extract-document' => 'DraftingExtractDocumentRequest',
+      'save-feedback' => 'DraftingSaveFeedbackRequest',
+      'delete-feedback' => 'DraftingDeleteFeedbackRequest',
     ];
   }
 
@@ -474,18 +479,28 @@ class DraftingPlugin extends AiAssistantPluginBase {
       (new WorkflowEngine($this->persistence))->inspect($session->editorialThread()),
     );
 
+    // Read the session's feedback in one query, up front. The loop below
+    // would otherwise go to storage once per row of the thread.
+    $feedback = $this->feedbackByMessage($session);
+
     $messages = [];
     foreach ($thread as $row) {
       // The 'created' field is a plain UNIX timestamp (the 'created' field
       // type has no computed date property, unlike 'datetime'); exposed in
       // RFC 3339 so clients can render local timestamps.
       $at = date('c', (int) $row->get('created')->value);
+      $uuid = (string) $row->uuid();
+      $onRow = $feedback[$uuid] ?? [];
 
       // Neuron stores a tool result under the user role. The editor reads
       // the model's action instead.
       $toolCalls = $this->toolCallsOf($row, $settled, $waiting, $session);
       if ($toolCalls !== []) {
-        $messages[] = ['role' => 'assistant', 'at' => $at, 'toolCalls' => $toolCalls];
+        $item = ['id' => $uuid, 'role' => 'assistant', 'at' => $at, 'toolCalls' => $toolCalls];
+        if ($onRow !== []) {
+          $item['feedback'] = $onRow;
+        }
+        $messages[] = $item;
         continue;
       }
 
@@ -499,16 +514,287 @@ class DraftingPlugin extends AiAssistantPluginBase {
       if ($content === '') {
         continue;
       }
-      $item = ['role' => $role, 'content' => $content, 'at' => $at];
+      $item = ['id' => $uuid, 'role' => $role, 'content' => $content, 'at' => $at];
       $uid = (int) $row->getOwnerId();
       if ($role === 'user' && isset($authors[$uid])) {
         $item['userId'] = (string) $uid;
         $item['userName'] = (string) $authors[$uid]->getDisplayName();
       }
+      if ($onRow !== []) {
+        $item['feedback'] = $onRow;
+      }
       $messages[] = $item;
     }
 
     return ['messages' => $messages];
+  }
+
+  /**
+   * Stores the feedback of the current user on one message.
+   *
+   * The controller validates the body against DraftingSaveFeedbackRequest, so
+   * it carries the fields of one kind of feedback and nothing else.
+   *
+   * @param \Symfony\Component\HttpFoundation\Request $request
+   *   The incoming request.
+   *
+   * @return array
+   *   The stored feedback, as the client reads it back.
+   */
+  public function saveFeedback(Request $request): array {
+    $body = $this->decodeJsonBody($request);
+    $session = $this->loadDraftingSession($body);
+    $type = (string) $body['type'];
+    $row = $this->feedbackTarget($session, (string) $body['messageId'], $type);
+
+    $feedback = $this->ownFeedback($session, $row, $type) ?? $this->entityTypeManager
+      ->getStorage('ai_editorial_feedback')
+      ->create([
+        'type' => $type,
+        'session' => $session->id(),
+        'message' => $row->id(),
+        'uid' => $this->currentUser->id(),
+      ]);
+
+    // A body replaces the whole feedback, so a field the body leaves out is
+    // written back as NULL. The list covers both bundles, and each bundle
+    // carries only its own fields.
+    foreach (['rating', 'quality', 'issues', 'remark'] as $field) {
+      if ($feedback->hasField($field)) {
+        $feedback->set($field, $body[$field] ?? NULL);
+      }
+    }
+
+    $violations = $feedback->validate();
+    if ($violations->count() > 0) {
+      throw new ActionException('invalid_request', (string) $violations->get(0)->getMessage(), 400);
+    }
+    $feedback->save();
+
+    return $this->feedbackItem($feedback);
+  }
+
+  /**
+   * Removes the feedback of the current user on one message.
+   *
+   * @param \Symfony\Component\HttpFoundation\Request $request
+   *   The incoming request.
+   *
+   * @return array
+   *   A 'deleted' flag, FALSE when there was nothing to remove.
+   */
+  public function deleteFeedback(Request $request): array {
+    $body = $this->decodeJsonBody($request);
+    $session = $this->loadDraftingSession($body);
+    $type = (string) $body['type'];
+    $row = $this->feedbackTarget($session, (string) $body['messageId'], $type);
+
+    $feedback = $this->ownFeedback($session, $row, $type);
+    // A second delete, or a delete of feedback this user never gave, asks
+    // for the state we are already in. Report that nothing was removed
+    // rather than failing the request.
+    if ($feedback === NULL) {
+      return ['deleted' => FALSE];
+    }
+    $feedback->delete();
+
+    return ['deleted' => TRUE];
+  }
+
+  /**
+   * Loads the drafting session a feedback request names.
+   *
+   * @param array $body
+   *   The decoded request body.
+   *
+   * @return \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface
+   *   The session.
+   */
+  private function loadDraftingSession(array $body): ContentCreationSessionInterface {
+    $session = $this->loadSession($body);
+    if (!$session instanceof ContentCreationSessionInterface) {
+      throw new ActionException('invalid_request', 'The editorial session does not support drafting.', 400);
+    }
+
+    return $session;
+  }
+
+  /**
+   * Reads the conversation row a feedback is given on.
+   *
+   * The row has to be in the editor's thread in this session, and it has to
+   * take the kind of feedback asked for. A 'message' feedback goes on an
+   * assistant reply, a 'draft' feedback on a tool result that saved a draft.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
+   *   The session the row must belong to.
+   * @param string $messageUuid
+   *   The UUID of the row, as get-messages returns it.
+   * @param string $type
+   *   The kind of feedback, 'message' or 'draft'.
+   *
+   * @return \Drupal\ai_neuron\Entity\NeuronMessageInterface
+   *   The row.
+   */
+  private function feedbackTarget(ContentCreationSessionInterface $session, string $messageUuid, string $type): NeuronMessageInterface {
+    $rows = $this->entityTypeManager->getStorage('neuron_message')
+      ->loadByProperties([
+        'uuid' => $messageUuid,
+        'oe_ai_session' => $session->id(),
+        'thread_id' => $session->editorialThread(),
+      ]);
+    $row = reset($rows);
+    if (!$row instanceof NeuronMessageInterface) {
+      throw new ActionException('invalid_request', 'The message was not found in this session.', 404);
+    }
+
+    if (!$this->takesFeedback($row, $type)) {
+      throw new ActionException('invalid_request', 'The message does not take this kind of feedback.', 400);
+    }
+
+    return $row;
+  }
+
+  /**
+   * Says whether a row takes one kind of feedback.
+   *
+   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
+   *   The row to read.
+   * @param string $type
+   *   The kind of feedback, 'message' or 'draft'.
+   *
+   * @return bool
+   *   TRUE when the row takes it.
+   */
+  private function takesFeedback(NeuronMessageInterface $row, string $type): bool {
+    $metaType = (string) (($row->getMeta() ?? [])['type'] ?? '');
+
+    if ($type === 'message') {
+      return (string) $row->get('role')->value === 'assistant'
+        && !in_array($metaType, ['tool_call', 'tool_call_result'], TRUE)
+        && MessageContent::toText((array) ($row->getContent() ?? [])) !== '';
+    }
+
+    if ($metaType !== 'tool_call_result') {
+      return FALSE;
+    }
+    foreach ($row->getToolResults() as $result) {
+      if (($result['name'] ?? '') !== SaveDraftNeuronTool::TOOL_ID) {
+        continue;
+      }
+      // A save that failed settles its call too, answering 'error' instead
+      // of the 'nodeId' of a saved draft. There is nothing for the editor
+      // to evaluate, so that result takes no feedback.
+      $saved = is_array($result['result'] ?? NULL) ? $result['result'] : [];
+      if (isset($saved['nodeId'])) {
+        return TRUE;
+      }
+    }
+
+    return FALSE;
+  }
+
+  /**
+   * Loads the feedback the current user gave on one row.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
+   *   The session.
+   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
+   *   The row the feedback is on.
+   * @param string $type
+   *   The kind of feedback, 'message' or 'draft'.
+   *
+   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface|null
+   *   The feedback, or NULL when this user has given none.
+   */
+  private function ownFeedback(ContentCreationSessionInterface $session, NeuronMessageInterface $row, string $type): ?AiEditorialFeedbackInterface {
+    $found = $this->entityTypeManager->getStorage('ai_editorial_feedback')
+      ->loadByProperties([
+        'type' => $type,
+        'session' => $session->id(),
+        'message' => $row->id(),
+        'uid' => $this->currentUser->id(),
+      ]);
+    // A user holds at most one feedback of each kind per row, so the first
+    // match is the only one.
+    $feedback = reset($found);
+
+    return $feedback instanceof AiEditorialFeedbackInterface ? $feedback : NULL;
+  }
+
+  /**
+   * Reads the feedback of a session the current user may see.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
+   *   The session to read.
+   *
+   * @return array
+   *   The feedback items, grouped by the UUID of the row they are on.
+   */
+  private function feedbackByMessage(ContentCreationSessionInterface $session): array {
+    $conditions = ['session' => $session->id()];
+    if (!$this->currentUser->hasPermission('audit ai editorial session')) {
+      $conditions['uid'] = $this->currentUser->id();
+    }
+    $entries = $this->entityTypeManager->getStorage('ai_editorial_feedback')
+      ->loadByProperties($conditions);
+    // loadByProperties() keys the entries by id, and ids grow with time, so
+    // sorting the keys gives each message its feedback oldest first.
+    ksort($entries);
+
+    $grouped = [];
+    foreach ($entries as $entry) {
+      $row = $entry->getMessage();
+      if ($row === NULL) {
+        continue;
+      }
+      $grouped[(string) $row->uuid()][] = $this->feedbackItem($entry);
+    }
+
+    return $grouped;
+  }
+
+  /**
+   * Shapes one feedback the way the client reads it.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface $feedback
+   *   The feedback to shape.
+   *
+   * @return array
+   *   The item the API returns for one feedback.
+   */
+  private function feedbackItem(AiEditorialFeedbackInterface $feedback): array {
+    $item = [
+      'id' => (string) $feedback->uuid(),
+      'type' => $feedback->bundle(),
+      'messageId' => (string) $feedback->getMessage()?->uuid(),
+      'userId' => (string) $feedback->getOwnerId(),
+      'userName' => (string) ($feedback->getOwner()?->getDisplayName() ?? ''),
+      'own' => (int) $feedback->getOwnerId() === (int) $this->currentUser->id(),
+      'createdAt' => date('c', $feedback->getCreatedTime()),
+      'updatedAt' => date('c', $feedback->getChangedTime()),
+    ];
+
+    if ($feedback->bundle() === 'message') {
+      $item['rating'] = (string) $feedback->get('rating')->value;
+    }
+    else {
+      $quality = $feedback->get('quality')->value;
+      if ($quality !== NULL) {
+        $item['quality'] = (int) $quality;
+      }
+      $issues = array_column($feedback->get('issues')->getValue(), 'value');
+      if ($issues !== []) {
+        $item['issues'] = $issues;
+      }
+    }
+
+    $remark = $feedback->get('remark')->value;
+    if ($remark !== NULL && $remark !== '') {
+      $item['remark'] = (string) $remark;
+    }
+
+    return $item;
   }
 
   /**

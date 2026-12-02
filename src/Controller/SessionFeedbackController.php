@@ -62,7 +62,7 @@ final class SessionFeedbackController extends ControllerBase {
         (string) ($entry->get('type')->entity?->label() ?? $entry->bundle()),
         (string) ($entry->getOwner()?->getDisplayName() ?? '-'),
         $this->summary($entry),
-        $entry->get('feedback_comment')->value === NULL ? $this->t('No') : $this->t('Yes'),
+        $entry->get('remark')->value === NULL ? $this->t('No') : $this->t('Yes'),
         $this->dateFormatter->format($entry->getCreatedTime(), 'short'),
         $this->dateFormatter->format($entry->getChangedTime(), 'short'),
         [
@@ -86,7 +86,7 @@ final class SessionFeedbackController extends ControllerBase {
         $this->t('Type'),
         $this->t('User'),
         $this->t('Summary'),
-        $this->t('Comment'),
+        $this->t('Remark'),
         $this->t('Created'),
         $this->t('Updated'),
         $this->t('Operations'),
