@@ -14,6 +14,7 @@ import { FileText, LayoutTemplate, Megaphone } from "lucide-react";
 import { useState } from "react";
 import type { SessionMessage } from "../../../src/api/session-messages";
 import { CardSelectPane } from "../../../src/components/ui/card-select-pane";
+import { getConfig } from "../../../src/config";
 import { ArtifactPane } from "../../../src/plugins/drafting/components/artifact-pane";
 import { DocumentsPanel } from "../../../src/plugins/drafting/components/documents-panel";
 import { DraftPreview } from "../../../src/plugins/drafting/components/draft-preview";
@@ -22,7 +23,9 @@ import { DraftingThread } from "../../../src/plugins/drafting/components/draftin
 import {
   DraftContentToolUI,
   EditorialEventToolUI,
+  SaveDraftToolUI,
 } from "../../../src/plugins/drafting/components/tool-uis";
+import type { Feedback } from "../../../src/plugins/drafting/feedback";
 import { useDraftingDocuments } from "../../../src/plugins/drafting/hooks/use-drafting-documents";
 import { useDraftingTemplate } from "../../../src/plugins/drafting/hooks/use-drafting-template";
 import { useReportPendingWork } from "../../../src/plugins/drafting/hooks/use-report-pending-work";
@@ -407,7 +410,66 @@ const transcript: SessionMessage[] = [
       "matches the official title. This is Draft 8.0, ready for scheduling.",
     toolCalls: draftCall(8, "Formal", v8Fields),
   },
+  {
+    role: "user",
+    userName: "Peter Novak",
+    userId: "peter-novak",
+    content: "Perfect. Save it as a new revision.",
+  },
+  {
+    role: "assistant",
+    content: "Draft 8.0 is saved as an unpublished revision.",
+    toolCalls: [
+      {
+        function: { name: "drafting_save_draft" },
+        result: {
+          version: "8.0",
+          nodeId: "42",
+          previewUrl: "https://example.com/node/42",
+        },
+      },
+    ],
+  },
 ];
+
+/**
+ * The transcript as a reloaded session returns it.
+ *
+ * Two things the fixture above leaves out. Every item carries the id of
+ * the row it was stored as, which is how feedback addresses a message.
+ * And the text of a turn and the call it made are stored as separate
+ * rows, so an entry that holds both becomes two items: the rating belongs
+ * to the text, the evaluation to the call.
+ */
+const storedTranscript: SessionMessage[] = transcript.flatMap(
+  (message, index) => {
+    const text = { ...message, id: `msg-${index}` };
+    if (message.toolCalls === undefined) {
+      return [text];
+    }
+    const { toolCalls, ...withoutCalls } = text;
+
+    return [
+      ...(message.content === undefined ? [] : [withoutCalls]),
+      {
+        role: "assistant",
+        at: message.at,
+        id: `msg-${index}-tools`,
+        toolCalls,
+      },
+    ];
+  },
+);
+
+/** The id of the row the save was stored as. */
+const savedDraftId = `msg-${transcript.findIndex((message) =>
+  message.toolCalls?.some(
+    (call) => call.function?.name === "drafting_save_draft",
+  ),
+)}-tools`;
+
+/** The id of the reply that opens the session. */
+const firstReplyId = "msg-1";
 
 /** Tone options mirroring the standalone development config. */
 const toneOptions = [
@@ -435,7 +497,67 @@ export function seedDraftingPreviewState(): void {
     draftedFields: v8Fields,
     // The seeded fields belong to the latest draft in the transcript.
     activeDraftVersion: "8.0",
+    feedback: seededFeedback(),
   });
+}
+
+/** Builds one feedback of the fixture. */
+function feedbackEntry(
+  messageId: string,
+  type: Feedback["type"],
+  author: { id: string; name: string },
+  values: Partial<Feedback>,
+): Feedback {
+  return {
+    id: `${type}-${messageId}-${author.id}`,
+    type,
+    messageId,
+    userId: author.id,
+    userName: author.name,
+    own: author.id === getConfig().userId,
+    createdAt: "2026-08-19T09:12:00+02:00",
+    updatedAt: "2026-08-19T09:12:00+02:00",
+    ...values,
+  };
+}
+
+/**
+ * The feedback the session already collected.
+ *
+ * A reloaded session arrives with the feedback on its messages, so the
+ * story seeds the same shape the transcript would have carried.
+ */
+function seededFeedback(): Record<string, Feedback[]> {
+  const config = getConfig();
+
+  return {
+    [firstReplyId]: [
+      feedbackEntry(
+        firstReplyId,
+        "message",
+        { id: config.userId, name: config.userName },
+        { rating: "up", remark: "The editorial notes are the useful part." },
+      ),
+      feedbackEntry(
+        firstReplyId,
+        "message",
+        { id: "maria-rossi", name: "Maria Rossi" },
+        { rating: "down" },
+      ),
+    ],
+    [savedDraftId]: [
+      feedbackEntry(
+        savedDraftId,
+        "draft",
+        { id: "jan-kowalski", name: "Jan Kowalski" },
+        {
+          quality: 4,
+          issues: ["terminology"],
+          remark: "The timeline wording is right now, the register is not.",
+        },
+      ),
+    ],
+  };
 }
 
 /** Bridges the mock runtime's pending state into the shell store. */
@@ -470,7 +592,7 @@ export function FullDraftingPreview() {
         ],
       }),
     },
-    { initialMessages: toThreadMessages(transcript) },
+    { initialMessages: toThreadMessages(storedTranscript) },
   );
 
   const toneLabel =
@@ -485,6 +607,7 @@ export function FullDraftingPreview() {
       {/* Register tool call renderers so they appear inline in chat. */}
       <DraftContentToolUI />
       <EditorialEventToolUI />
+      <SaveDraftToolUI />
 
       <div className="flex min-h-0 flex-1 bg-white">
         {/* Left panel: chat in the faint gray well, as in the root. */}

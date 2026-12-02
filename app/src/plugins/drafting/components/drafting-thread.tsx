@@ -34,8 +34,10 @@ import type { PaneTabItem } from "@/components/ui/pane-tabs";
 import { avatarColorClass, UserAvatar } from "@/components/ui/user-avatar";
 import { getConfig } from "@/config";
 import { useAppStore } from "@/store";
+import { useFeedbackControls } from "../hooks/use-feedback-controls";
 import { resolveMessageAuthor } from "../participants";
 import { ContextButtons } from "./context-buttons";
+import { MessageRating } from "./message-rating";
 import { ToolFallbackCard } from "./tool-uis";
 
 /** Welcome message shown when the chat is empty. */
@@ -294,15 +296,34 @@ function formatMessageTime(createdAt: Date): string {
  * while the related message is hovered or a control inside it holds
  * keyboard focus (no vertical flickering, no invisible tab stop).
  * Hidden entirely while the message is still streaming.
+ *
+ * An assistant reply also carries the rating controls. Feedback somebody
+ * already gave has to stay readable without hovering the message, so the
+ * row drops its hover rule as soon as the message has any.
  */
-function MessageFooter({ className = "" }: { className?: string }) {
+function MessageFooter({
+  className = "",
+  withRating = false,
+}: {
+  className?: string;
+  withRating?: boolean;
+}) {
   const isCopied = useAuiState((s) => s.message.isCopied);
   const createdAt = useAuiState((s) => s.message.createdAt);
+  const custom = useAuiState(
+    (s) => s.message.metadata?.custom as Record<string, unknown> | undefined,
+  );
+  const messageId =
+    typeof custom?.messageId === "string" ? custom.messageId : undefined;
+  const controls = useFeedbackControls(messageId, "message");
+  const isRated = withRating && controls.entries.length > 0;
 
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
-      className={`mt-1 flex items-center gap-2 text-xs text-gray-400 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/message:opacity-100 ${className}`}
+      className={`mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-400 transition-opacity duration-150 focus-within:opacity-100 group-hover/message:opacity-100 ${
+        isRated ? "opacity-100" : "opacity-0"
+      } ${className}`}
     >
       <ActionBarPrimitive.Copy
         aria-label="Copy message"
@@ -311,6 +332,13 @@ function MessageFooter({ className = "" }: { className?: string }) {
         {isCopied ? <Check size={14} /> : <Copy size={14} />}
       </ActionBarPrimitive.Copy>
       <span>{formatMessageTime(createdAt)}</span>
+
+      {withRating && (
+        <>
+          <span aria-hidden="true" className="h-3.5 w-px bg-gray-200" />
+          <MessageRating {...controls} isDisabled={messageId === undefined} />
+        </>
+      )}
     </ActionBarPrimitive.Root>
   );
 }
@@ -348,6 +376,12 @@ function AssistantMessage() {
       part.type === "text" &&
       ((part as { text?: string }).text ?? "").trim().length > 0,
   );
+
+  // A rating answers what the assistant wrote, so a message that also
+  // carries a tool call takes none: the stored conversation keeps the
+  // call in a row of its own, and that row is what a draft evaluation
+  // belongs to.
+  const hasToolCalls = content.some((part) => part.type === "tool-call");
 
   // Show pulsating dots while the run is still waiting for the first
   // content part (text or tool call). A message that finished without any
@@ -402,7 +436,7 @@ function AssistantMessage() {
         />
       </div>
       <MessageError />
-      {hasText && <MessageFooter />}
+      {hasText && <MessageFooter withRating={!hasToolCalls} />}
     </MessagePrimitive.Root>
   );
 }
