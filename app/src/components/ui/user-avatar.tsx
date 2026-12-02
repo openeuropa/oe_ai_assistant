@@ -52,7 +52,7 @@ export interface UserAvatarProps {
   size?: "xs" | "sm" | "md";
 }
 
-/** The circle sizes, keyed by the name a caller asks for. */
+/** The circle sizes, keyed by the size a caller asks for. */
 const SIZE_CLASSES = {
   xs: "h-5 w-5 text-[10px]",
   sm: "h-8 w-8 text-xs",

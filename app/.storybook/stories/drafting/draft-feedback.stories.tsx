@@ -70,7 +70,7 @@ export const Evaluated: Story = {
   ),
 };
 
-/** An auditor reads the evaluations of editors who are not them. */
+/** Two other people have evaluated, and the reader has not. */
 export const EvaluatedByOthers: Story = {
   args: {
     entries: [

@@ -1,9 +1,9 @@
 /**
- * The feedback footer of a saved draft, inside the save card.
+ * The feedback row inside the card that confirms a saved draft.
  *
- * Only a draft the session saved takes an evaluation, so this row belongs
- * to the save card alone. It offers the form to a reader who has not
- * evaluated yet, and shows the avatars of the ones who have.
+ * It offers the form to a reader who has not evaluated the draft yet, and
+ * shows an avatar for everyone who has. Clicking an avatar reads that
+ * evaluation back.
  */
 
 import { ExternalLink, Sparkles } from "lucide-react";
@@ -20,10 +20,19 @@ export interface DraftFeedbackFooterProps {
   entries: Feedback[];
   /** The color class of an author, from avatarColorClass(). */
   colorOf: (userId: string) => string;
-  /** Where the saved revision can be previewed, when the save gave one. */
+  /** Where the saved revision can be previewed, when the save returns one. */
   previewUrl?: string;
-  /** Saves the evaluation of the current user. */
-  onSubmit: (values: EvaluationValues) => void;
+  /**
+   * Saves the evaluation of the current user, and answers whether the
+   * site took it. The form stays open on a refusal, with what the editor
+   * wrote still in it.
+   */
+  onSubmit: (values: EvaluationValues) => Promise<boolean> | boolean;
+  /**
+   * The draft has no stored row yet, so it takes no evaluation. A save
+   * that has only just settled is in that state until the turn ends.
+   */
+  isDisabled?: boolean;
   /** A request is in flight. */
   isSaving?: boolean;
   /** What went wrong with the last request. */
@@ -36,11 +45,12 @@ export function DraftFeedbackFooter({
   colorOf,
   previewUrl,
   onSubmit,
+  isDisabled = false,
   isSaving = false,
   error,
 }: DraftFeedbackFooterProps) {
-  // The panel of one author at a time, and the form in place of the panel
-  // on the reader's own evaluation.
+  // One panel at a time, and the form takes the place of the panel on the
+  // reader's own evaluation.
   const [openUserId, setOpenUserId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
@@ -64,8 +74,6 @@ export function DraftFeedbackFooter({
   return (
     <>
       <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-gray-200 pt-2">
-        {/* What the editor can do with the draft, in one row: read it, and
-            say what they think of it. */}
         <span className="inline-flex items-center gap-0.5">
           {previewUrl && (
             <a
@@ -81,14 +89,20 @@ export function DraftFeedbackFooter({
           <button
             type="button"
             onClick={give}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50"
+            disabled={isDisabled}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-gray-400 disabled:hover:bg-transparent"
           >
             <Sparkles size={14} />
             {own ? "Edit feedback" : "Give feedback"}
           </button>
         </span>
 
-        {/* Until somebody evaluates, the row says nothing about who did. */}
+        {isDisabled && (
+          <span className="text-xs text-gray-400">
+            Feedback available once the draft is stored
+          </span>
+        )}
+
         {avatars.length > 0 && (
           <>
             <span className="text-xs text-gray-400">Evaluated by</span>
@@ -96,7 +110,7 @@ export function DraftFeedbackFooter({
               {avatars.map((entry) => (
                 <FeedbackAvatar
                   key={entry.id}
-                  name={entry.own ? "You" : entry.userName}
+                  name={entry.userName}
                   colorClass={colorOf(entry.userId)}
                   hasRemark={Boolean(entry.remark)}
                   isOpen={openUserId === entry.userId}
@@ -121,10 +135,13 @@ export function DraftFeedbackFooter({
           isUpdate={Boolean(own)}
           isSaving={isSaving}
           error={error}
-          onSubmit={(values) => {
-            onSubmit(values);
-            setIsEditing(false);
-            setOpenUserId(null);
+          onSubmit={async (values) => {
+            // The form keeps the editor's words while the request runs,
+            // and keeps them if it fails.
+            if (await onSubmit(values)) {
+              setIsEditing(false);
+              setOpenUserId(null);
+            }
           }}
           onSkip={() => {
             setIsEditing(false);

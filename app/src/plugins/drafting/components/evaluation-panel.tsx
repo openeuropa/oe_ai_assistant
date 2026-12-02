@@ -1,9 +1,9 @@
 /**
  * The panel that opens under a saved draft, holding one evaluation.
  *
- * It reads the three fields back as the author filled them, and leaves out
- * the ones they skipped. The author edits from the pen in the corner, which
- * the card answers by opening the form in its place.
+ * It reads the quality, the issues and the remark back as the author left
+ * them, and skips the fields they did not fill in. The pen in the corner
+ * swaps the panel for the form, and only its author gets it.
  */
 
 import { Pencil, Star } from "lucide-react";
@@ -39,7 +39,7 @@ function QualityStars({ quality }: { quality: number }) {
   );
 }
 
-/** The label an issue key carries, or the key when the list has grown. */
+/** The label of an issue key, or the key when FEEDBACK_ISSUES has none. */
 function issueLabel(key: string): string {
   return FEEDBACK_ISSUES.find((issue) => issue.key === key)?.label ?? key;
 }

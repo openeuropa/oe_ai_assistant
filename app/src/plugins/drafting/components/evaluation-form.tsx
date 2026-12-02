@@ -1,10 +1,9 @@
 /**
  * The form that evaluates a draft the session saved.
  *
- * It opens inline under the save card rather than in a dialog, so the
- * editor keeps the draft in the artifact pane while they judge it. Every
- * field is optional on its own, and a submission with nothing in it is
- * refused.
+ * It opens inline under the save card, not in a dialog, so the editor can
+ * still see the draft in the artifact pane while they judge it. Every field
+ * is optional on its own, and a submission with nothing in it is refused.
  */
 
 import { Sparkles, Star } from "lucide-react";
@@ -31,14 +30,14 @@ export interface EvaluationValues {
 export interface EvaluationFormProps {
   /** The values to start from, when the editor reopens their evaluation. */
   initial?: EvaluationValues;
-  /** The editor already evaluated this draft, so the button says so. */
+  /** The editor already evaluated, so the button reads "Update feedback". */
   isUpdate?: boolean;
   /** A request is in flight. */
   isSaving?: boolean;
   /** What went wrong with the last request. */
   error?: string;
-  /** Sends the evaluation. */
-  onSubmit: (values: EvaluationValues) => void;
+  /** Sends the evaluation. The form closes only when the caller lets it. */
+  onSubmit: (values: EvaluationValues) => Promise<void> | void;
   /** Closes the form and records nothing. */
   onSkip: () => void;
 }
@@ -101,7 +100,7 @@ export function EvaluationForm({
     );
   };
 
-  /** Sends the evaluation, or says that there is nothing to send. */
+  /** Sends the evaluation, or reports that there is nothing to send. */
   const submit = () => {
     if (!hasEvaluationValues(values)) {
       setIsEmpty(true);
@@ -109,7 +108,7 @@ export function EvaluationForm({
       return;
     }
     setIsEmpty(false);
-    onSubmit({ ...values, remark: remark.trim() });
+    void onSubmit({ ...values, remark: remark.trim() });
   };
 
   return (

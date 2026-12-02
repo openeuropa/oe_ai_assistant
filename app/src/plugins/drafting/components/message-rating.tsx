@@ -1,10 +1,9 @@
 /**
- * The thumbs under one assistant reply, with who chose which.
+ * The thumbs under one assistant reply, and who chose which.
  *
  * A click writes the rating at once, so the thumb fills immediately and the
- * panel opens on the remark. The avatars beside each thumb are the people
- * who chose it, and the current user joins the row once they save the
- * panel.
+ * panel opens on the remark. The avatars beside a thumb are the people who
+ * chose it, and the reader joins the row once they save the panel.
  */
 
 import { ThumbsDown, ThumbsUp } from "lucide-react";
@@ -20,14 +19,17 @@ export interface MessageRatingProps {
   /** The color class of an author, from avatarColorClass(). */
   colorOf: (userId: string) => string;
   /** Sets the rating, or clears it when the same thumb is clicked again. */
-  onRate: (rating: FeedbackRating | null) => void;
-  /** Saves the remark of the current user's rating. */
-  onSaveRemark: (remark: string) => void;
-  /** Removes the rating of the current user. */
-  onRemove: () => void;
+  onRate: (rating: FeedbackRating | null) => Promise<boolean> | boolean;
   /**
-   * The message has no stored id yet, so it takes no rating. A reply still
-   * streaming is in that state.
+   * Saves the remark of the current user's rating, and answers whether
+   * the site took it. The form stays open on a refusal.
+   */
+  onSaveRemark: (remark: string) => Promise<boolean> | boolean;
+  /** Removes the rating of the current user. */
+  onRemove: () => Promise<boolean> | boolean;
+  /**
+   * The message has no stored id yet, so it takes no rating. A reply that
+   * is still streaming has none.
    */
   isDisabled?: boolean;
   /** A request is in flight. */
@@ -78,7 +80,7 @@ export function MessageRating({
   isSaving = false,
   error,
 }: MessageRatingProps) {
-  // The panel of one author at a time, so the thread never grows two deep.
+  // One panel at a time, so the thread never stacks two of them.
   const [openUserId, setOpenUserId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
@@ -92,23 +94,24 @@ export function MessageRating({
     setIsEditing(isSame ? false : editing);
   };
 
-  /** Records the click on a thumb and opens the remark form on it. */
+  /** Records a thumb and opens the form, or clears the rating. */
   const rate = (rating: FeedbackRating) => {
     if (own?.rating === rating) {
-      onRate(null);
+      void onRate(null);
       setOpenUserId(null);
       setIsEditing(false);
 
       return;
     }
-    onRate(rating);
+    void onRate(rating);
     if (own) {
       toggle(own.userId, true);
 
       return;
     }
-    // The rating of a first-time rater has no entry to open yet, and the
-    // parent hands one back on the next render.
+    // A first-time rater has no entry yet, so there is nothing to open by
+    // user id. The parent hands the entry back on the next render, and
+    // isEditing is what opens the form on it.
     setIsEditing(true);
   };
 
@@ -126,7 +129,7 @@ export function MessageRating({
             {ratedWith(entries, rating).map((entry) => (
               <FeedbackAvatar
                 key={entry.id}
-                name={entry.own ? "You" : entry.userName}
+                name={entry.userName}
                 colorClass={colorOf(entry.userId)}
                 hasRemark={Boolean(entry.remark)}
                 isOpen={openUserId === entry.userId}
@@ -143,8 +146,8 @@ export function MessageRating({
         )}
       </span>
 
-      {/* The own entry opens its form straight after a thumb click, before
-          the reader has clicked the avatar it has no row in yet. */}
+      {/* Right after a thumb click the reader's entry is pending, so it
+          has no avatar to click. isEditing is what opens its form. */}
       {(open || (isEditing && own)) && (
         <div className="w-full">
           <RatingPanel
@@ -152,8 +155,10 @@ export function MessageRating({
             colorClass={colorOf((open ?? own)?.userId ?? "")}
             isEditing={isEditing && (open ?? own)?.own === true}
             onEdit={() => setIsEditing(true)}
-            onSave={(remark) => {
-              onSaveRemark(remark);
+            onSave={async (remark) => {
+              if (!(await onSaveRemark(remark))) {
+                return;
+              }
               setIsEditing(false);
               setOpenUserId(null);
             }}
@@ -161,8 +166,10 @@ export function MessageRating({
               setIsEditing(false);
               setOpenUserId(null);
             }}
-            onRemove={() => {
-              onRemove();
+            onRemove={async () => {
+              if (!(await onRemove())) {
+                return;
+              }
               setIsEditing(false);
               setOpenUserId(null);
             }}

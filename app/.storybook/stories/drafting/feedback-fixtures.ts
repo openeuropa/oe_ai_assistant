@@ -1,14 +1,14 @@
 /**
- * The people and the feedback the feedback stories share.
+ * The participants and the feedback the feedback stories share.
  *
- * One session, three editors and one auditor, so a story can show a row of
- * avatars without inventing its own cast each time.
+ * One session with four people, so each story can show a row of avatars
+ * without inventing its own cast.
  */
 
 import { avatarColorClass } from "../../../src/components/ui/user-avatar";
 import type { Feedback } from "../../../src/plugins/drafting/feedback";
 
-/** The participants, in the order the session first saw them. */
+/** The participants, the reader first, as the session orders them. */
 export const PARTICIPANTS = [
   { id: "1", name: "Giulia Rossi" },
   { id: "2", name: "Anna Weber" },
@@ -16,7 +16,7 @@ export const PARTICIPANTS = [
   { id: "4", name: "Pieter Smit" },
 ];
 
-/** The color of an author, as the session header assigns it. */
+/** The color an author keeps across the session, by participant order. */
 export function colorOf(userId: string): string {
   return avatarColorClass(
     PARTICIPANTS.findIndex((participant) => participant.id === userId),
@@ -29,7 +29,7 @@ const MESSAGE_ID = "11111111-1111-4111-8111-111111111111";
 /** The saved draft the evaluation stories evaluate. */
 const DRAFT_ID = "22222222-2222-4222-8222-222222222222";
 
-/** Builds one rating, with the parts a story cares about. */
+/** Builds one rating; a story sets only the parts it cares about. */
 export function rating(
   userId: string,
   values: Partial<Feedback> & { rating: "up" | "down" },

@@ -435,11 +435,10 @@ const transcript: SessionMessage[] = [
 /**
  * The transcript as a reloaded session returns it.
  *
- * Two things the fixture above leaves out. Every item carries the id of
- * the row it was stored as, which is how feedback addresses a message.
- * And the text of a turn and the call it made are stored as separate
- * rows, so an entry that holds both becomes two items: the rating belongs
- * to the text, the evaluation to the call.
+ * Every item carries the id of the row it was stored as, which is what
+ * feedback is keyed by. A reply that has text and also called a tool is
+ * stored as two rows, so it splits in two here. The rating then belongs to
+ * the text, and the evaluation to the call.
  */
 const storedTranscript: SessionMessage[] = transcript.flatMap(
   (message, index) => {
@@ -501,7 +500,7 @@ export function seedDraftingPreviewState(): void {
   });
 }
 
-/** Builds one feedback of the fixture. */
+/** Builds one feedback entry of the fixture. */
 function feedbackEntry(
   messageId: string,
   type: Feedback["type"],
@@ -524,8 +523,8 @@ function feedbackEntry(
 /**
  * The feedback the session already collected.
  *
- * A reloaded session arrives with the feedback on its messages, so the
- * story seeds the same shape the transcript would have carried.
+ * The preview has no backend behind it, so the entries go straight into
+ * the store, which is where the controls read them from.
  */
 function seededFeedback(): Record<string, Feedback[]> {
   const config = getConfig();

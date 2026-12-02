@@ -1,10 +1,9 @@
 /**
  * The panel that opens under a message, holding one rating.
  *
- * Everybody reads the same panel, their own rating included: the thumb is
- * already saved by the time it opens, so there is nothing to confirm. The
- * author edits the remark from the pen in the corner, which swaps the text
- * for the form.
+ * Everyone reads the same panel, their own rating included. The thumb is
+ * saved by the time it opens, so there is nothing left to confirm. The pen
+ * in the corner swaps the remark for the form, and only its author gets it.
  */
 
 import { Check, Pencil, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
@@ -21,23 +20,23 @@ export interface RatingPanelProps {
   entry: Feedback;
   /** Background color class of the author, from avatarColorClass(). */
   colorClass: string;
-  /** The form is open instead of the remark. Only an author sees it. */
+  /** The form is open instead of the remark. Only the author sees it. */
   isEditing?: boolean;
   /** Opens the form on the author's own rating. */
   onEdit?: () => void;
   /** Saves the remark, which also puts the author's avatar in the row. */
-  onSave?: (remark: string) => void;
+  onSave?: (remark: string) => Promise<void> | void;
   /** Closes the form and keeps the remark as it was. */
   onCancel?: () => void;
   /** Removes the whole rating, thumb included. */
-  onRemove?: () => void;
-  /** A request is in flight, so the buttons wait for it. */
+  onRemove?: () => Promise<void> | void;
+  /** A request is in flight. */
   isSaving?: boolean;
   /** What went wrong with the last request. */
   error?: string;
 }
 
-/** The verdict pill, which says which thumb the author chose. */
+/** The pill that names the thumb the author chose. */
 function Verdict({ rating }: { rating: string | undefined }) {
   const isUp = rating === "up";
   const Icon = isUp ? ThumbsUp : ThumbsDown;
@@ -121,7 +120,7 @@ export function RatingPanel({
               size="sm"
               className="cursor-pointer"
               disabled={isSaving}
-              onClick={() => onSave?.(remark)}
+              onClick={() => void onSave?.(remark)}
             >
               <Check size={14} />
               Save
@@ -140,7 +139,7 @@ export function RatingPanel({
               variant="destructive"
               className="cursor-pointer"
               disabled={isSaving}
-              onClick={onRemove}
+              onClick={() => void onRemove?.()}
             >
               <Trash2 size={14} />
               Remove rating

@@ -25,7 +25,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The reply the stories rate, with the footer the thread already draws. */
+/** A reply with the message footer around it, as the thread draws it. */
 function Reply({ children }: { children: React.ReactNode }) {
   return (
     <div className="max-w-[640px] bg-white p-4">
@@ -54,7 +54,7 @@ export const Unrated: Story = {
   ),
 };
 
-/** The reader rated, and their avatar joined the row when they saved. */
+/** The reader rated, and their avatar joined the row once they saved. */
 export const RatedByYou: Story = {
   args: { entries: [rating("1", { rating: "up" })] },
   render: (args) => (
@@ -64,7 +64,7 @@ export const RatedByYou: Story = {
   ),
 };
 
-/** An auditor reads the ratings of everyone, split by the thumb they chose. */
+/** Several people rated, each avatar beside the thumb its author chose. */
 export const RatedByEveryone: Story = {
   args: {
     entries: [
@@ -93,7 +93,7 @@ export const NotStoredYet: Story = {
   ),
 };
 
-/** The panel of another author, which nobody but them can change. */
+/** Another author's panel, with no pen because it is not the reader's. */
 export const PanelOfAnotherAuthor: Story = {
   args: { entries: [] },
   render: () => (
@@ -143,7 +143,7 @@ export const Interactive: Story = {
       }),
     ]);
 
-    /** Records a thumb, or clears the rating when it is cleared. */
+    /** Records a thumb, or clears the rating when the reader unpicks it. */
     const onRate = (value: FeedbackRating | null) => {
       setEntries((current) => {
         const others = current.filter((entry) => !entry.own);
@@ -157,7 +157,8 @@ export const Interactive: Story = {
           rating("1", {
             rating: value,
             remark: own?.remark,
-            // The avatar waits for the reader to save the panel.
+            // pending keeps the avatar out of the row until the panel is
+            // saved.
             pending: own?.pending ?? true,
           }),
         ];
