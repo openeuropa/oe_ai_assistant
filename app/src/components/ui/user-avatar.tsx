@@ -48,9 +48,16 @@ export interface UserAvatarProps {
   name: string;
   /** Background color class, usually from avatarColorClass(). */
   colorClass?: string;
-  /** Visual size: md matches a single-line chat bubble. */
-  size?: "sm" | "md";
+  /** Visual size: md matches a single-line chat bubble, xs a message footer. */
+  size?: "xs" | "sm" | "md";
 }
+
+/** The circle sizes, keyed by the name a caller asks for. */
+const SIZE_CLASSES = {
+  xs: "h-5 w-5 text-[10px]",
+  sm: "h-8 w-8 text-xs",
+  md: "h-10 w-10 text-base",
+} as const;
 
 /** Colored initial circle with a hover popup showing the full name. */
 export function UserAvatar({
@@ -59,7 +66,7 @@ export function UserAvatar({
   size = "md",
 }: UserAvatarProps) {
   const initial = (name.trim().charAt(0) || "U").toUpperCase();
-  const sizeClasses = size === "sm" ? "h-8 w-8 text-xs" : "h-10 w-10 text-base";
+  const sizeClasses = SIZE_CLASSES[size];
 
   return (
     <HoverCard.Root openDelay={150} closeDelay={100}>
