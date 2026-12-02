@@ -1,0 +1,306 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\oe_ai_assistant\ExistingSite;
+
+use Drupal\ai_neuron\Entity\NeuronMessage;
+use Drupal\ai_neuron\Entity\NeuronMessageInterface;
+use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
+use Drupal\oe_ai_assistant\Plugin\NeuronTool\SaveDraftNeuronTool;
+
+/**
+ * Integration test for the feedback actions of the drafting plugin.
+ *
+ * The editor rates a reply and evaluates a saved draft over HTTP, and reads
+ * both back from the transcript. What the test pins is the contract: which
+ * bodies the schema takes, which rows accept which kind of feedback, and
+ * whose feedback a reader gets.
+ */
+class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
+
+  /**
+   * The editor rates a reply, edits the rating, then removes it.
+   */
+  public function testRatingLifecycle(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+    $reply = $this->createReply($session, 'The draft is ready.');
+
+    $saved = $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+      'rating' => 'up',
+    ]);
+    $this->assertSame('up', $saved['rating']);
+    $this->assertTrue($saved['own']);
+    $this->assertSame($user->getAccountName(), $saved['userName']);
+    $this->assertArrayNotHasKey('remark', $saved);
+
+    // A second call on the same message edits the feedback it already has,
+    // which is how the editor switches sides or adds a remark.
+    $edited = $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+      'rating' => 'down',
+      'remark' => 'The dates are wrong.',
+    ]);
+    $this->assertSame($saved['id'], $edited['id']);
+    $this->assertSame('down', $edited['rating']);
+    $this->assertSame('The dates are wrong.', $edited['remark']);
+    $this->assertCount(1, $this->feedbackOf($session));
+
+    $first = $this->httpPost('/api/ai/plugins/drafting/delete-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+    ]);
+    $this->assertSame(['deleted' => TRUE], json_decode($first['body'], TRUE));
+
+    // Deleting what is already gone leaves the session as the caller asked
+    // for, so it reports the outcome instead of failing.
+    $second = $this->httpPost('/api/ai/plugins/drafting/delete-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+    ]);
+    $this->assertSame(['deleted' => FALSE], json_decode($second['body'], TRUE));
+    $this->assertCount(0, $this->feedbackOf($session));
+  }
+
+  /**
+   * The editor evaluates the draft a save wrote.
+   */
+  public function testDraftEvaluation(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+    $save = $this->createSaveResult($session, '2.1');
+
+    $saved = $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'messageId' => $save->uuid(),
+      'type' => 'draft',
+      'quality' => 4,
+      'issues' => ['accuracy', 'layout'],
+      'remark' => 'The milestones repeat themselves.',
+    ]);
+
+    $this->assertSame('draft', $saved['type']);
+    $this->assertSame(4, $saved['quality']);
+    $this->assertSame(['accuracy', 'layout'], $saved['issues']);
+    $this->assertSame('The milestones repeat themselves.', $saved['remark']);
+  }
+
+  /**
+   * The request schema refuses a body that is not one kind of feedback.
+   */
+  public function testSchemaRefusesMixedBodies(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+    $reply = $this->createReply($session, 'The draft is ready.');
+
+    // The fields of the other kind.
+    $mixed = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+      'rating' => 'up',
+      'quality' => 3,
+    ]);
+    $this->assertSame(400, $mixed['status']);
+
+    // A rating with nothing to say.
+    $empty = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+    ]);
+    $this->assertSame(400, $empty['status']);
+
+    // An evaluation with nothing to say.
+    $nothing = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'draft',
+    ]);
+    $this->assertSame(400, $nothing['status']);
+  }
+
+  /**
+   * Each kind of feedback takes its own kind of row.
+   */
+  public function testTargetRules(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+    $reply = $this->createReply($session, 'The draft is ready.');
+    $save = $this->createSaveResult($session, '2.1');
+
+    $ratingOnSave = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $save->uuid(),
+      'type' => 'message',
+      'rating' => 'up',
+    ]);
+    $this->assertSame(400, $ratingOnSave['status']);
+
+    $evaluationOnReply = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'draft',
+      'quality' => 3,
+    ]);
+    $this->assertSame(400, $evaluationOnReply['status']);
+
+    $unknown = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      'type' => 'message',
+      'rating' => 'up',
+    ]);
+    $this->assertSame(404, $unknown['status']);
+  }
+
+  /**
+   * The transcript carries the row id and the feedback of each message.
+   */
+  public function testGetMessagesCarriesFeedback(): void {
+    $owner = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($owner);
+    $session = $this->createSession($owner);
+    $reply = $this->createReply($session, 'The draft is ready.');
+
+    $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+      'rating' => 'up',
+      'remark' => 'Exactly what I asked for.',
+    ]);
+
+    $messages = $this->getMessages($session);
+    $this->assertCount(1, $messages);
+    $this->assertSame($reply->uuid(), $messages[0]['id']);
+    $this->assertCount(1, $messages[0]['feedback']);
+    $this->assertSame('up', $messages[0]['feedback'][0]['rating']);
+    $this->assertTrue($messages[0]['feedback'][0]['own']);
+  }
+
+  /**
+   * An auditor reads every editor's feedback, and another editor none.
+   */
+  public function testWhoReadsWhoseFeedback(): void {
+    $owner = $this->createUser(['use oe ai assistant']);
+    $auditor = $this->createUser(['use oe ai assistant', 'audit ai editorial session']);
+    $other = $this->createUser(['use oe ai assistant']);
+
+    $this->loginUser($owner);
+    $session = $this->createSession($owner);
+    $reply = $this->createReply($session, 'The draft is ready.');
+    $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+      'rating' => 'up',
+    ]);
+
+    // The auditor reaches the session of another editor, and reads the
+    // feedback of everyone in it.
+    $this->loginUser($auditor);
+    $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+      'rating' => 'down',
+    ]);
+    $messages = $this->getMessages($session);
+    $this->assertCount(2, $messages[0]['feedback']);
+    $own = array_column($messages[0]['feedback'], 'own');
+    $this->assertSame([FALSE, TRUE], $own, 'The auditor owns the second feedback alone.');
+
+    // An editor without the permission reaches no session but their own.
+    $this->loginUser($other);
+    $refused = $this->httpPost('/api/ai/plugins/drafting/get-messages', [
+      'sessionId' => $session->id(),
+    ]);
+    $this->assertSame(403, $refused['status']);
+
+    // The owner reads their own feedback and not the auditor's.
+    $this->loginUser($owner);
+    $messages = $this->getMessages($session);
+    $this->assertCount(1, $messages[0]['feedback']);
+    $this->assertSame('up', $messages[0]['feedback'][0]['rating']);
+  }
+
+  /**
+   * Posts a body to save-feedback and returns the stored feedback.
+   */
+  protected function saveFeedback(array $body): array {
+    $result = $this->httpPost('/api/ai/plugins/drafting/save-feedback', $body);
+    $this->assertSame(200, $result['status'],
+      'save-feedback should return 200. Body: ' . substr($result['body'], 0, 500));
+
+    return json_decode($result['body'], TRUE);
+  }
+
+  /**
+   * Loads the feedback stored for a session.
+   */
+  protected function feedbackOf(AiEditorialSessionInterface $session): array {
+    $storage = \Drupal::entityTypeManager()->getStorage('ai_editorial_feedback');
+    $storage->resetCache();
+
+    return $storage->loadByProperties(['session' => $session->id()]);
+  }
+
+  /**
+   * Writes an assistant reply into the editorial thread of a session.
+   */
+  protected function createReply(AiEditorialSessionInterface $session, string $text): NeuronMessageInterface {
+    return $this->createRow($session, 'assistant', [
+      'content' => json_encode([['type' => 'text', 'content' => $text]], JSON_THROW_ON_ERROR),
+    ]);
+  }
+
+  /**
+   * Writes the result of a save that stored a draft, as the tool settles it.
+   */
+  protected function createSaveResult(AiEditorialSessionInterface $session, string $version): NeuronMessageInterface {
+    return $this->createRow($session, 'user', [
+      'meta' => json_encode([
+        'type' => 'tool_call_result',
+        'tools' => [
+          [
+            'name' => SaveDraftNeuronTool::TOOL_ID,
+            'callId' => 'call_save_1',
+            'result' => json_encode(['version' => $version, 'nodeId' => '1'], JSON_THROW_ON_ERROR),
+          ],
+        ],
+      ], JSON_THROW_ON_ERROR),
+    ]);
+  }
+
+  /**
+   * Writes one row into the editorial thread of a session.
+   */
+  private function createRow(AiEditorialSessionInterface $session, string $role, array $values): NeuronMessageInterface {
+    $row = NeuronMessage::create($values + [
+      'bundle' => 'editorial_session',
+      'thread_id' => $session->editorialThread(),
+      'message_id' => 'msg_' . $this->randomMachineName(),
+      'role' => $role,
+      'turn' => 1,
+      'complete' => TRUE,
+      'oe_ai_session' => $session->id(),
+    ]);
+    $row->save();
+
+    return $row;
+  }
+
+}

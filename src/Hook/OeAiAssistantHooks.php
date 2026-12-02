@@ -32,6 +32,12 @@ final class OeAiAssistantHooks {
     if ($this->currentUser->hasPermission('administer ai editorial sessions')) {
       return;
     }
+    // An auditor reads the feedback of every session, and reaches a session
+    // through queries as much as through its route: the reference a feedback
+    // holds is validated with a query of this kind.
+    if ($this->currentUser->hasPermission('audit ai editorial session')) {
+      return;
+    }
     // List `ai_editorial_session` entities the created by the user.
     $access = $query->orConditionGroup()
       ->condition('base_table.uid', (int) $this->currentUser->id());
