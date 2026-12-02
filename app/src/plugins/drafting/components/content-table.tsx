@@ -253,27 +253,3 @@ export function ContentTableBody() {
     </div>
   );
 }
-
-/** The content table showing drafted field values. */
-export function ContentTable() {
-  const { draftedFields, activeDraftVersion } = useDraftingSlice();
-  const entries = Object.entries(draftedFields);
-
-  if (entries.length === 0) return null;
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* Header naming the open draft version when known. */}
-      <div className="flex h-12 shrink-0 items-center border-b border-gray-200 px-4">
-        <h2 className="text-base font-semibold text-gray-900">
-          {activeDraftVersion !== null
-            ? `Draft ${activeDraftVersion}`
-            : "Drafted Content"}
-        </h2>
-      </div>
-
-      {/* Field rows */}
-      <ContentTableBody />
-    </div>
-  );
-}

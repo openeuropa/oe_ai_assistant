@@ -8,9 +8,9 @@ describe("buildPreviewUrl", () => {
       buildPreviewUrl(
         "https://example.com/?session={sessionId}&version={versionId}",
         "dev-session",
-        8,
+        "1.2",
       ),
-    ).toBe("https://example.com/?session=dev-session&version=8");
+    ).toBe("https://example.com/?session=dev-session&version=1.2");
   });
 
   it("URL-encodes the substituted values", () => {
@@ -18,13 +18,13 @@ describe("buildPreviewUrl", () => {
       buildPreviewUrl(
         "https://example.com/?session={sessionId}&version={versionId}",
         "a session/id&x",
-        3,
+        "2.1",
       ),
-    ).toBe("https://example.com/?session=a%20session%2Fid%26x&version=3");
+    ).toBe("https://example.com/?session=a%20session%2Fid%26x&version=2.1");
   });
 
   it("leaves templates without placeholders untouched", () => {
-    expect(buildPreviewUrl("https://example.com/preview", "s1", 1)).toBe(
+    expect(buildPreviewUrl("https://example.com/preview", "s1", "1.0")).toBe(
       "https://example.com/preview",
     );
   });

@@ -14,19 +14,25 @@ import {
   type DraftGroupProgress,
   parseDraftResult,
 } from "./draft-result";
+import { compareDraftVersions, draftName } from "./draft-version";
 import { type LiveDraft, setDraftingState, useDraftingSlice } from "./store";
+
+const DRAFT_TOOL_NAMES = new Set([
+  "drafting_draft_content",
+  "drafting_amend_draft",
+]);
 
 /** One entry in the session drafts index. */
 export interface SessionDraft {
-  /** Draft version number; null for legacy unversioned drafts. */
-  version: number | null;
+  /** Draft version ("major.minor"). */
+  version: string;
   /** Editorial context captured when the draft was generated. */
   context: DraftContext | null;
   /** The groups the run drafted; empty for a draft that recorded none. */
   groups: DraftGroupProgress[];
   /** The field values for this draft, keyed by field name. */
   fields: Record<string, unknown>;
-  /** Menu label, e.g. "Draft 2"; plain "Draft" for legacy entries. */
+  /** Menu label, e.g. "Draft 2.0". */
   label: string;
   /** When the thread message carrying the draft was created, if known. */
   createdAt: Date | null;
@@ -47,20 +53,7 @@ interface ThreadMessageLikeShape {
 }
 
 /**
- * Returns true when the value is a plain object with at least one key.
- */
-function hasKeys(value: unknown): value is Record<string, unknown> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.keys(value).length > 0
-  );
-}
-
-/**
- * Extracts the drafts from thread messages, sorted by version with
- * legacy (unversioned) drafts kept in transcript order at the front.
+ * Extracts the drafts from thread messages, sorted by version.
  *
  * `liveDrafts` carries drafts reported live through the data-drafted-fields
  * channel event, keyed by version: the tool-call part's own result never
@@ -73,7 +66,7 @@ function hasKeys(value: unknown): value is Record<string, unknown> {
  */
 export function extractSessionDrafts(
   messages: readonly ThreadMessageLikeShape[],
-  liveDrafts?: Readonly<Record<number, LiveDraft>>,
+  liveDrafts?: Readonly<Record<string, LiveDraft>>,
 ): SessionDraft[] {
   const drafts: SessionDraft[] = [];
 
@@ -81,47 +74,44 @@ export function extractSessionDrafts(
     for (const part of message.content ?? []) {
       if (
         part.type !== "tool-call" ||
-        part.toolName !== "drafting_draft_content"
+        part.toolName === undefined ||
+        !DRAFT_TOOL_NAMES.has(part.toolName)
       ) {
         continue;
       }
-      // Prefer the persisted result; fall back to args.fields when a
-      // rehydrated trace stored an empty result (mirrors the tool UI).
-      const raw = hasKeys(part.result)
-        ? part.result
-        : (part.args?.["fields"] ?? {});
-      const parsed = parseDraftResult(raw);
-      if (Object.keys(parsed.fields).length === 0) {
+      const { version, ...parsed } = parseDraftResult(part.result);
+      if (version === null || Object.keys(parsed.fields).length === 0) {
         continue;
       }
       drafts.push({
         ...parsed,
-        label: parsed.version !== null ? `Draft ${parsed.version}` : "Draft",
+        version,
+        label: draftName(version),
         createdAt: message.createdAt ?? null,
       });
     }
   }
 
   const knownVersions = new Set(drafts.map((d) => d.version));
-  for (const liveDraft of Object.values(liveDrafts ?? {})) {
+  for (const { version, ...liveDraft } of Object.values(liveDrafts ?? {})) {
     if (
-      knownVersions.has(liveDraft.version) ||
+      version === null ||
+      knownVersions.has(version) ||
       Object.keys(liveDraft.fields).length === 0
     ) {
       continue;
     }
     drafts.push({
       ...liveDraft,
-      label: `Draft ${liveDraft.version}`,
+      version,
+      label: draftName(version),
       // The run reports the time the site stamped on the draft, so the card
       // and the pane header carry it without waiting for a reload.
       createdAt: liveDraft.createdAt ? new Date(liveDraft.createdAt) : null,
     });
   }
 
-  // Version order; legacy drafts have no version and sort to the front
-  // in their original transcript order (stable sort).
-  return drafts.sort((a, b) => (a.version ?? 0) - (b.version ?? 0));
+  return drafts.sort((a, b) => compareDraftVersions(a.version, b.version));
 }
 
 /** Reads the drafts index from the current thread. */

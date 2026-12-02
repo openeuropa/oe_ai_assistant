@@ -5,15 +5,12 @@ declare(strict_types=1);
 namespace Drupal\oe_ai_assistant\Plugin\NeuronTool;
 
 use Drupal\ai_neuron\Attribute\NeuronTool;
-use Drupal\ai_neuron\Tools\NeuronToolPluginBase;
 use Drupal\ai_neuron\Workflow\NeuronWorkflowManagerInterface;
 use Drupal\Core\Plugin\Context\EntityContextDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
-use Drupal\oe_ai_assistant\Neuron\Tools\WorkflowToolProxy;
-use Drupal\oe_ai_assistant\Neuron\Tools\WorkflowToolInterface;
+use Drupal\oe_ai_assistant\Neuron\Tools\WorkflowNeuronToolBase;
 use NeuronAI\Exceptions\ToolException;
 use NeuronAI\Tools\PropertyType;
-use NeuronAI\Tools\Tool;
 use NeuronAI\Tools\ToolCall;
 use NeuronAI\Tools\ToolProperty;
 use NeuronAI\Workflow\Workflow;
@@ -29,7 +26,7 @@ use NeuronAI\Workflow\Workflow;
   id: RequestDraftNeuronTool::TOOL_ID,
   description: 'Drafts the content of every field group and stores it as the next draft.'
   . ' Call it once, when the editor is ready for a draft. The result names the'
-  . ' draft ("Draft 1", "Draft 2", and so on) and gives its version;'
+  . ' draft ("Draft 1.0", "Draft 2.0", and so on) and gives its version;'
   . ' drafting_get_history lists the drafts of this session.',
   label: new TranslatableMarkup('Draft content'),
   context_definitions: [
@@ -39,7 +36,7 @@ use NeuronAI\Workflow\Workflow;
     ),
   ],
 )]
-final class RequestDraftNeuronTool extends NeuronToolPluginBase implements WorkflowToolInterface {
+final class RequestDraftNeuronTool extends WorkflowNeuronToolBase {
 
   /**
    * The id this tool is registered under.
@@ -53,22 +50,6 @@ final class RequestDraftNeuronTool extends NeuronToolPluginBase implements Workf
     private readonly NeuronWorkflowManagerInterface $workflows,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
-  }
-
-  /**
-   * {@inheritdoc}
-   *
-   * WorkflowToolNode finds this tool in the registry as a Neuron object, not
-   * as a plugin. So the object handed over is a WorkflowToolProxy, which
-   * forwards workflow() back here.
-   */
-  public function getNeuron(): Tool {
-    return WorkflowToolProxy::make(
-      $this->getPluginId(),
-      $this->description(),
-      $this->properties(),
-      $this,
-    );
   }
 
   /**

@@ -40,7 +40,7 @@ class AiEditorialSessionConversationTest extends AiEditorialSessionKernelTestBas
   }
 
   /**
-   * The next version comes from the column, not from the stored drafts.
+   * The next major version comes from the column, not the stored drafts.
    *
    * Each row of the drafts thread holds a whole draft as JSON, and reading
    * the number out of every one of them parses a large payload per draft.
@@ -48,7 +48,7 @@ class AiEditorialSessionConversationTest extends AiEditorialSessionKernelTestBas
    * no draft anyone can parse, so it counts here and would not if we read
    * the payloads.
    */
-  public function testNextVersionReadsTheVersionColumn(): void {
+  public function testNextMajorVersionReadsTheVersionColumn(): void {
     $session = $this->createSession($this->createUser());
     assert($session instanceof ContentCreationSessionInterface);
 
@@ -69,7 +69,7 @@ class AiEditorialSessionConversationTest extends AiEditorialSessionKernelTestBas
       'content' => json_encode([['type' => 'text', 'content' => 'not a draft', 'meta' => []]]),
     ]);
 
-    $this->assertSame(12, $session->nextVersion());
+    $this->assertSame('12.0', $session->nextMajorVersion());
   }
 
   /**

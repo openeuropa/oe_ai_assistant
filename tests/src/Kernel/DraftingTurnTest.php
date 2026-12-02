@@ -72,18 +72,18 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
 
     $state = $this->turn($session, 'Please draft it, go ahead.');
 
-    $this->assertSame('Draft 1 is ready.', $state->getMessage()?->getContent());
+    $this->assertSame('Draft 1.0 is ready.', $state->getMessage()?->getContent());
 
     // One call drafted the whole set, and its result names the draft without
     // carrying any of its content back into the conversation.
     $results = $session->conversationToolResults();
     $this->assertCount(1, $results);
     $this->assertSame('drafting_draft_content', $results[0]['name']);
-    $this->assertSame(['draft' => 'Draft 1', 'version' => 1], $results[0]['result']);
+    $this->assertSame(['draft' => 'Draft 1.0', 'version' => '1.0'], $results[0]['result']);
 
     // The draft holds what the two groups wrote, assembled in code.
     $drafts = $session->listDrafts();
-    $this->assertSame(['Draft 1'], array_column($drafts, 'name'));
+    $this->assertSame(['Draft 1.0'], array_column($drafts, 'name'));
     $this->assertSame('news_with_paragraphs', $drafts[0]['context']['template']['id']);
     $this->assertSame([
       'title' => [['value' => 'T']],
@@ -94,7 +94,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
           'type' => [['target_id' => 'text_block']],
         ],
       ],
-    ], $session->getDraftContent(1)['fields']);
+    ], $session->getDraftContent('1')['fields']);
 
     // Each group ran in its own thread, named after the run that wrote it.
     $threads = $session->conversationThreads();
@@ -109,7 +109,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
 
     $entries = $session->getLatestActivity(100);
     $this->assertCount(1, $entries);
-    $this->assertSame('Draft 1 generated.', $entries[0]->getMessage());
+    $this->assertSame('Draft 1.0 generated.', $entries[0]->getMessage());
     $this->assertSame(ActivityType::DraftGenerated, $entries[0]->getType());
   }
 
@@ -131,7 +131,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     $this->turn($session, 'Draft it now.');
 
     MockAiProvider::reset();
-    $this->enqueueTurn('Draft 2 is ready.', 'Draft another one.');
+    $this->enqueueTurn('Draft 2.0 is ready.', 'Draft another one.');
     $this->turn($session, 'Draft another one.');
 
     $threads = $session->conversationThreads();
@@ -145,7 +145,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     // turns behind it are the ones that can name material that is gone.
     $this->assertStringNotContainsString('Editor: We are writing about the floods in Valencia.', $task);
     $this->assertStringNotContainsString('Assistant: Tell me when you are ready.', $task);
-    $this->assertStringNotContainsString('Assistant: Draft 1 is ready.', $task);
+    $this->assertStringNotContainsString('Assistant: Draft 1.0 is ready.', $task);
 
     // A drafter writes one group against its own schema, so the fields of
     // an earlier draft are another group's answer to another question.
@@ -170,11 +170,11 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     $rows = $session->conversationThread($session->draftsThread());
     $this->assertCount(1, $rows);
     $this->assertSame('editorial_session', $rows[0]->bundle());
-    $this->assertSame('1', $rows[0]->get('oe_draft_version')->value);
+    $this->assertSame('1.0', $rows[0]->get('oe_draft_version')->value);
 
     // One query finds the record by its version.
-    $this->assertSame(1, $session->getDraftRun(1)['version']);
-    $this->assertNull($session->getDraftRun(2));
+    $this->assertSame('1.0', $session->getDraftRun('1')['version']);
+    $this->assertNull($session->getDraftRun('2'));
 
     $session->deleteConversation();
 
@@ -196,11 +196,11 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     $this->turn($session, 'Please draft it, go ahead.');
 
     MockAiProvider::reset();
-    $this->enqueueTurn('Draft 2 is ready.');
+    $this->enqueueTurn('Draft 2.0 is ready.');
     $this->turn($session, 'Draft it again.');
 
-    $this->assertSame(['Draft 1', 'Draft 2'], array_column($session->listDrafts(), 'name'));
-    $this->assertSame([1, 2], array_column($session->listDrafts(), 'version'));
+    $this->assertSame(['Draft 1.0', 'Draft 2.0'], array_column($session->listDrafts(), 'name'));
+    $this->assertSame(['1.0', '2.0'], array_column($session->listDrafts(), 'version'));
 
     // The second run holds its own conversation, so a drafter never replays
     // the answer it gave for the draft before.
@@ -220,7 +220,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     MockAiProvider::enqueue(new MockResponse(text: '{"title": [{"value": "T"}]}'));
     MockAiProvider::enqueue(new MockResponse(text: self::MAIN_FIELDS));
     MockAiProvider::enqueue(new MockResponse(text: self::PARAGRAPHS));
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1 is ready.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1.0 is ready.'));
 
     $this->turn($session, 'Please draft it, go ahead.');
 
@@ -234,8 +234,8 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     );
 
     // The draft still holds both groups, so a retry costs the editor nothing.
-    $this->assertSame(['Draft 1'], array_column($session->listDrafts(), 'name'));
-    $this->assertArrayHasKey('field_content_paragraphs', $session->getDraftContent(1)['fields']);
+    $this->assertSame(['Draft 1.0'], array_column($session->listDrafts(), 'name'));
+    $this->assertArrayHasKey('field_content_paragraphs', $session->getDraftContent('1')['fields']);
   }
 
   /**
@@ -263,7 +263,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     $entries = $session->getLatestActivity(100);
     $this->assertCount(1, $entries);
     $this->assertStringStartsWith(
-      'Draft 1 failed in the "main_fields" group: ',
+      'Draft 1.0 failed in the "main_fields" group: ',
       $entries[0]->getMessage(),
     );
     $this->assertSame(ActivityType::DraftFailed, $entries[0]->getType());
@@ -312,7 +312,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     $this->assertSame([
       'error' => 'The group could not be drafted.',
       'group' => 'main_fields',
-      'version' => 1,
+      'version' => '1.0',
     ], $results[0]['result']);
     $this->assertSame([], $session->listDrafts());
 
@@ -320,7 +320,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     $logged = implode("\n", $records);
     $this->assertStringContainsString('host db-77 refused', $logged);
     $this->assertStringContainsString('main_fields', $logged);
-    $this->assertMatchesRegularExpression('@draft_1\.[A-Za-z0-9_-]{6}@', $logged);
+    $this->assertMatchesRegularExpression('@draft_1\.0\.[A-Za-z0-9_-]{6}@', $logged);
   }
 
   /**
@@ -448,14 +448,14 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
 
     $this->turn($session, 'Draft two of them.');
 
-    $this->assertSame(['Draft 1', 'Draft 2'], array_column($session->listDrafts(), 'name'));
+    $this->assertSame(['Draft 1.0', 'Draft 2.0'], array_column($session->listDrafts(), 'name'));
 
     // Each call answers with the draft it asked for, and each draft runs
     // the drafters of its own groups.
     $results = $session->conversationToolResults();
     $this->assertCount(2, $results);
-    $this->assertSame(['draft' => 'Draft 1', 'version' => 1], $results[0]['result']);
-    $this->assertSame(['draft' => 'Draft 2', 'version' => 2], $results[1]['result']);
+    $this->assertSame(['draft' => 'Draft 1.0', 'version' => '1.0'], $results[0]['result']);
+    $this->assertSame(['draft' => 'Draft 2.0', 'version' => '2.0'], $results[1]['result']);
     $this->assertCount(2, preg_grep('@\.group_main_fields$@', array_keys($session->conversationThreads())));
   }
 
@@ -479,7 +479,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     $this->assertSame([
       'error' => 'The draft could not be written.',
       'group' => '',
-      'version' => 1,
+      'version' => '1.0',
     ], $session->conversationToolResults()[0]['result']);
   }
 
@@ -502,7 +502,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
       text: '{"field_content_paragraphs": [{"value": "<p>B</p>"}]}',
     ));
     MockAiProvider::enqueue(new MockResponse(text: self::PARAGRAPHS));
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1 is ready.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1.0 is ready.'));
 
     $this->turn($session, 'Please draft it, go ahead.');
 
@@ -516,7 +516,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     );
     $this->assertSame(
       [['field_text_body' => [['value' => '<p>B</p>']], 'type' => [['target_id' => 'text_block']]]],
-      $session->getDraftContent(1)['fields']['field_content_paragraphs'],
+      $session->getDraftContent('1')['fields']['field_content_paragraphs'],
     );
   }
 
@@ -543,18 +543,18 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
 
     // The failed run records what stopped it under the version it took, so
     // the editor reads one card per attempt and this run takes the next one.
-    $this->assertSame(['Draft 2'], array_column($session->listDrafts(), 'name'));
+    $this->assertSame(['Draft 2.0'], array_column($session->listDrafts(), 'name'));
 
     $threads = array_keys($session->conversationThreads());
     $this->assertNotEmpty(array_diff($threads, $failed), 'The second run drafts in threads of its own.');
     $this->assertCount(
       1,
-      preg_grep('@\.draft_1\.[A-Za-z0-9_-]{6}\.group_main_fields$@', $threads),
+      preg_grep('@\.draft_1\.0\.[A-Za-z0-9_-]{6}\.group_main_fields$@', $threads),
       'The failed run holds the conversation of its own version.',
     );
     $this->assertCount(
       1,
-      preg_grep('@\.draft_2\.[A-Za-z0-9_-]{6}\.group_main_fields$@', $threads),
+      preg_grep('@\.draft_2\.0\.[A-Za-z0-9_-]{6}\.group_main_fields$@', $threads),
       'The run that followed it holds a conversation of its own.',
     );
   }
@@ -720,13 +720,13 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
       text: '{"title": [{"value": "T2"}], "field_teaser": [{"value": "S2"}]}',
     ));
     MockAiProvider::enqueue(new MockResponse(text: self::PARAGRAPHS));
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 2 is ready.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 2.0 is ready.'));
 
     $this->turn($session, 'Draft it, then draft it again.');
 
-    $this->assertSame(['Draft 1', 'Draft 2'], array_column($session->listDrafts(), 'name'));
-    $this->assertSame([['value' => 'T']], $session->getDraftContent(1)['fields']['title']);
-    $this->assertSame([['value' => 'T2']], $session->getDraftContent(2)['fields']['title']);
+    $this->assertSame(['Draft 1.0', 'Draft 2.0'], array_column($session->listDrafts(), 'name'));
+    $this->assertSame([['value' => 'T']], $session->getDraftContent('1')['fields']['title']);
+    $this->assertSame([['value' => 'T2']], $session->getDraftContent('2')['fields']['title']);
   }
 
   /**
@@ -842,7 +842,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
    */
   private function thread(AiEditorialSessionInterface $session, int $version, string $group): string {
     $pattern = sprintf(
-      '@^group_drafter\.session_%s\.draft_%d\.[A-Za-z0-9_-]{6}\.group_%s$@',
+      '@^group_drafter\.session_%s\.draft_%d\.0\.[A-Za-z0-9_-]{6}\.group_%s$@',
       $session->id(),
       $version,
       preg_quote($group, '@'),
@@ -877,7 +877,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
    * @param string $brief
    *   What the tool call says the editor asked for.
    */
-  private function enqueueTurn(string $answer = 'Draft 1 is ready.', string $brief = self::BRIEF): void {
+  private function enqueueTurn(string $answer = 'Draft 1.0 is ready.', string $brief = self::BRIEF): void {
     MockAiProvider::enqueue($this->toolCall('call_1', $brief));
     MockAiProvider::enqueue(new MockResponse(text: self::MAIN_FIELDS));
     MockAiProvider::enqueue(new MockResponse(text: self::PARAGRAPHS));

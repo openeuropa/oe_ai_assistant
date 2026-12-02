@@ -29,7 +29,8 @@ const PLUGIN_ID = "drafting";
  * record reaches the browser on the next reload.
  */
 export interface DraftRunProgress {
-  version: number;
+  /** Null for an amendment that failed before it wrote a version. */
+  version: string | null;
   status: DraftRunStatus;
   groups: DraftGroupProgress[];
   /** What the editor set up, as the run read it when it started. */
@@ -72,13 +73,13 @@ export interface DraftingSliceState {
    * draft produced in the current session before a reload rehydrates the
    * thread with the join getMessages() performs server side.
    */
-  liveDrafts: Record<number, LiveDraft>;
+  liveDrafts: Record<string, LiveDraft>;
   /** Confirmed selection per composer panel, keyed by panel id. */
   selections: Record<string, string>;
   /** Whether the artifact pane is collapsed to a slim rail (transient). */
   isArtifactCollapsed: boolean;
-  /** Version of the draft currently shown in the pane; null for none/legacy. */
-  activeDraftVersion: number | null;
+  /** Version of the draft currently shown in the pane; null for none. */
+  activeDraftVersion: string | null;
 }
 
 export const draftingSliceConfig: PluginSliceConfig<DraftingSliceState> = {

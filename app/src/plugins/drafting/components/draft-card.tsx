@@ -18,6 +18,7 @@ import {
   LayoutTemplate,
   Loader2,
   Megaphone,
+  Minus,
   PenLine,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -27,22 +28,17 @@ import type {
   DraftGroupProgress,
   DraftRunStatus,
 } from "../draft-result";
+import { draftName } from "../draft-version";
 import { formatDraftDateShort } from "../format-draft-date";
 import { DocumentDetailsDialog } from "./document-details-dialog";
 
 /** Props for DraftCard. */
 export interface DraftCardProps {
-  /** Numeric draft version, or null for a legacy draft without version info. */
-  version: number | null;
-  /**
-   * The editorial context captured when the draft was generated. Null for
-   * legacy drafts that pre-date context tracking.
-   */
+  /** "major.minor" draft version. */
+  version: string;
+  /** The editorial context captured when the draft was generated. */
   context: DraftContext | null;
-  /**
-   * The field groups of the content type, in the order it defines them. Empty
-   * for a legacy draft that recorded no group progress.
-   */
+  /** The field groups of the content type, in the order it defines them. */
   groups: DraftGroupProgress[];
   /** Where the run stands. */
   status: DraftRunStatus;
@@ -58,15 +54,6 @@ export interface DraftCardProps {
   createdAt: Date | null;
   /** Called when the user clicks the card body to view this draft. */
   onOpen: () => void;
-}
-
-/**
- * Returns the card title based on the draft version.
- *
- * "Draft N" when a numeric version is available, plain "Draft" otherwise.
- */
-function draftTitle(version: number | null): string {
-  return version !== null ? `Draft ${version}` : "Draft";
 }
 
 /**
@@ -232,6 +219,11 @@ const GROUP_STATUS_STYLE = {
     iconClass: "text-red-500",
     labelClass: "text-red-600",
   },
+  carried: {
+    icon: Minus,
+    iconClass: "text-gray-300",
+    labelClass: "text-gray-400",
+  },
 } as const;
 
 /**
@@ -376,14 +368,14 @@ export function DraftCard({
                 >
                   <PenLine size={14} className="shrink-0 text-gray-400" />
                   <span className="text-sm font-medium text-gray-700">
-                    {draftTitle(version)}
+                    {draftName(version)}
                   </span>
                 </button>
               ) : (
                 <div className="flex items-center gap-1.5">
                   <PenLine size={14} className="shrink-0 text-gray-400" />
                   <span className="text-sm font-medium text-gray-700">
-                    {draftTitle(version)}
+                    {draftName(version)}
                   </span>
                 </div>
               )}

@@ -19,7 +19,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 #[NeuronTool(
   id: 'drafting_get_history',
   description: 'Returns the drafts generated in this session, one entry per version'
-  . ' ("Draft 1", "Draft 2", and so on), each with the tone, template and'
+  . ' ("Draft 1.0", "Draft 2.0", and so on), each with the tone, template and'
   . ' documents that produced it. Refer to drafts by these names; the user'
   . ' sees the same names.',
   label: new TranslatableMarkup('Get draft history'),

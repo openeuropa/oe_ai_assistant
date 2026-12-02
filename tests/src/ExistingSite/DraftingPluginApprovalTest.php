@@ -59,7 +59,7 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
     $this->assertInstanceOf(ApprovalRequest::class, $run->interrupt);
     $action = $run->interrupt->getActions()[0];
     $this->assertSame(
-      ['call_save', 'drafting_save_draft', ['version' => 1]],
+      ['call_save', 'drafting_save_draft', ['version' => '1']],
       [$action->id, $action->name, $action->inputs],
     );
     $this->assertSame([], $this->newNodeIds());
@@ -80,30 +80,40 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
     $session = $this->sessionWithDraft();
     $this->askToSave($session, 9);
     $this->assertSame(WorkflowStatus::Suspended, $this->editorialRun($session)?->status);
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 9 does not exist.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 9.0 does not exist.'));
 
     $callId = $this->waitingCallId($session);
     $decided = $this->decide($session, $callId, TRUE);
 
     $output = $this->toolOutput($decided['events'], $callId);
     $this->assertSame(
-      ['version' => 9, 'error' => 'Draft 9 does not exist in this session.'],
+      ['version' => '9.0', 'error' => 'Draft 9.0 does not exist in this session.'],
       json_decode($output['output'], TRUE),
     );
     $this->assertSame([], $this->newNodeIds());
   }
 
   /**
-   * Tests that a version that is not an integer is not gated.
+   * Tests that a non-numeric version is gated like any other, then fails.
+   *
+   * A version is a free-form "major.minor" string, so there's no type that
+   * rejects "two" up front. The call waits for the editor like any other
+   * save and only fails once they decide it, the way an unknown version
+   * does.
    */
-  public function testNonIntegerVersionIsNotGated(): void {
+  public function testNonNumericVersionIsGatedThenAnswersTheError(): void {
     $session = $this->sessionWithDraft();
+    $this->askToSave($session, 'two');
+    MockAiProvider::enqueue(new MockResponse(text: 'I need a draft number.'));
 
-    $events = $this->askToSave($session, 'two', reply: 'I need a draft number.');
+    $callId = $this->waitingCallId($session);
+    $decided = $this->decide($session, $callId, TRUE);
 
-    $this->assertContains('finish', array_column($events, 'type'));
-    $this->assertArrayHasKey('errorText', $this->toolOutput($events, 'call_save'));
-    $this->assertSame([], $this->getApprovals($session));
+    $output = $this->toolOutput($decided['events'], $callId);
+    $this->assertSame(
+      ['version' => '0.0', 'error' => 'Draft 0.0 does not exist in this session.'],
+      json_decode($output['output'], TRUE),
+    );
     $this->assertSame([], $this->newNodeIds());
   }
 
@@ -119,14 +129,14 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
     $session = $this->createSession($user);
     $this->seedDraft($session, 1, []);
     $this->askToSave($session, 1);
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1 does not exist.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1.0 does not exist.'));
 
     $callId = $this->waitingCallId($session);
     $decided = $this->decide($session, $callId, TRUE);
 
     $output = $this->toolOutput($decided['events'], $callId);
     $this->assertSame(
-      ['version' => 1, 'error' => 'Draft 1 does not exist in this session.'],
+      ['version' => '1.0', 'error' => 'Draft 1.0 does not exist in this session.'],
       json_decode($output['output'], TRUE),
     );
     $this->assertSame([], $this->newNodeIds());
@@ -152,7 +162,7 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
     $this->assertCount(1, $calls);
     $this->assertSame('drafting_save_draft', $calls[0]['function']['name']);
     $this->assertSame($this->waitingCallId($session), $calls[0]['callId']);
-    $this->assertSame(['version' => 1], json_decode($calls[0]['function']['arguments'], TRUE));
+    $this->assertSame(['version' => '1'], json_decode($calls[0]['function']['arguments'], TRUE));
     $this->assertTrue($calls[0]['awaitingDecision']);
     $this->assertArrayNotHasKey('result', $calls[0]);
   }
@@ -180,21 +190,22 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
   public function testApprovedSaveWritesAnUnpublishedRevision(): void {
     $session = $this->sessionWithDraft();
     $this->askToSave($session, 1);
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1 is saved.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1.0 is saved.'));
 
     $callId = $this->waitingCallId($session);
     $decided = $this->decide($session, $callId, TRUE);
 
     $this->assertSame(200, $decided['status']);
     $result = json_decode($this->toolOutput($decided['events'], $callId)['output'], TRUE);
-    $this->assertSame(1, $result['version']);
+    // We ask to save "1", and the tool returns it as the stored "1.0".
+    $this->assertSame('1.0', $result['version']);
     $node = Node::load($result['nodeId']);
     $this->assertSame('Draft one', $node->getTitle());
     $this->assertSame('draft', $node->get('moderation_state')->value);
     $this->assertSame([], $this->getApprovals($session));
     $calls = array_merge([], ...array_column($this->getMessages($session), 'toolCalls'));
     $this->assertSame(['drafting_save_draft'], array_column(array_column($calls, 'function'), 'name'));
-    $this->assertSame(['version', 'nodeId', 'previewUrl'], array_keys($calls[0]['result']));
+    $this->assertSame(['version', 'nodeId', 'previewUrl', 'draftName'], array_keys($calls[0]['result']));
   }
 
   /**
@@ -212,16 +223,16 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
     // below cover the whole record. Delete it so only the saves remain.
     $session->deleteActivity();
 
-    $this->askToSave($session, 1, 'call_save_1', 'Draft 1 is saved.');
+    $this->askToSave($session, 1, 'call_save_1', 'Draft 1.0 is saved.');
     $this->assertSame(200, $this->decide($session, 'call_save_1', TRUE)['status']);
-    $this->askToSave($session, 2, 'call_save_2', 'Draft 2 is saved.');
+    $this->askToSave($session, 2, 'call_save_2', 'Draft 2.0 is saved.');
     $this->assertSame(200, $this->decide($session, 'call_save_2', TRUE)['status']);
 
     $nodeId = reset($this->newNodeIds());
     $entries = $session->getLatestActivity(100);
     $this->assertSame([
-      sprintf('Draft 1 saved to the CMS as a new node (node %s).', $nodeId),
-      sprintf('Draft 2 saved to the CMS as a new revision of node %s.', $nodeId),
+      sprintf('Draft 1.0 saved to the CMS as a new node (node %s).', $nodeId),
+      sprintf('Draft 2.0 saved to the CMS as a new revision of node %s.', $nodeId),
     ], array_map(
       static fn (AiEditorialSessionActivityInterface $entry): string => $entry->getMessage(),
       $entries,
@@ -241,7 +252,7 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
   public function testCancelledSaveWritesNothingAndAsksAgainLater(): void {
     $session = $this->sessionWithDraft();
     $this->askToSave($session, 1);
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1 is not saved.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1.0 is not saved.'));
     $callId = $this->waitingCallId($session);
 
     $decided = $this->decide($session, $callId, FALSE);
@@ -264,14 +275,14 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
   public function testApprovedSaveWithoutPermissionAnswersTheSaversMessage(): void {
     $session = $this->sessionWithDraft(['use oe ai assistant']);
     $this->askToSave($session, 1);
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1 is not saved.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1.0 is not saved.'));
 
     $callId = $this->waitingCallId($session);
     $decided = $this->decide($session, $callId, TRUE);
 
     $this->assertSame(200, $decided['status']);
     $this->assertSame(
-      ['version' => 1, 'error' => 'You do not have permission to create oe_news content.'],
+      ['version' => '1.0', 'error' => 'You do not have permission to create oe_news content.'],
       json_decode($this->toolOutput($decided['events'], $callId)['output'], TRUE),
     );
     $this->assertSame([], $this->newNodeIds());
@@ -308,7 +319,7 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
     $this->assertSame([], $this->newNodeIds());
     $this->assertCount(1, $this->getApprovals($session));
 
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1 is saved, draft 2 is not.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1.0 is saved, draft 2 is not.'));
     $this->assertSame(200, $this->decide($session, 'call_b', FALSE)['status']);
     $nodeIds = $this->newNodeIds();
     $this->assertCount(1, $nodeIds);
@@ -336,7 +347,7 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
   public function testRepeatedDecisionIsRefused(): void {
     $session = $this->sessionWithDraft();
     $this->askToSave($session, 1);
-    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1 is saved.'));
+    MockAiProvider::enqueue(new MockResponse(text: 'Draft 1.0 is saved.'));
     $callId = $this->waitingCallId($session);
     $this->assertSame(200, $this->decide($session, $callId, TRUE)['status']);
 
@@ -401,7 +412,7 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
   }
 
   /**
-   * Creates a logged-in user's session holding "Draft 1".
+   * Creates a logged-in user's session holding "Draft 1.0".
    *
    * @param array $permissions
    *   The permissions of the user.

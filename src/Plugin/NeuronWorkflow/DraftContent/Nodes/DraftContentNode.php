@@ -4,19 +4,15 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Nodes;
 
-use Drupal\Component\Utility\Crypt;
 use Drupal\Component\Utility\Unicode;
 use Drupal\oe_ai_assistant\Entity\ActivityType;
 use Drupal\oe_ai_assistant\Exception\SchemaRetriesExhaustedException;
 use Drupal\oe_ai_assistant\Neuron\ToolWorkflowInterface;
-use Drupal\oe_ai_assistant\Neuron\Chat\Messages\EditorialAssistantMessage;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Events\DraftContentRequestEvent;
-use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\Drafting\Nodes\ValidateNode;
-use NeuronAI\Agent\Adapters\Events\ActivityStreamEvent;
+use Drupal\oe_ai_assistant\Utility\DraftVersion;
 use NeuronAI\Agent\Adapters\Events\CustomStreamEvent;
 use NeuronAI\Workflow\Events\StopEvent;
-use NeuronAI\Workflow\Node;
 use NeuronAI\Workflow\WorkflowState;
 
 /**
@@ -25,7 +21,7 @@ use NeuronAI\Workflow\WorkflowState;
  * The editor watches the groups fill in, so this node yields where each one
  * stands as it reaches it.
  */
-final class DraftContentNode extends Node {
+final class DraftContentNode extends GroupDraftingNodeBase {
 
   /**
    * The group that carries the title and the summary of the content.
@@ -62,16 +58,15 @@ final class DraftContentNode extends Node {
     $callId = $this->callId;
     $groups = $resources->session->getFieldGroups();
     $total = count($groups);
-    // The run already told the editor the name of this draft. A replayed
-    // step calls nextVersion() again, which returns a higher number once a
-    // draft has been stored, so we would promise "Draft 3" and then store
-    // "Draft 4". Memoizing per call id pins the version to the first
-    // reading.
-    $version = (int) $this->memoize(
+    // nextMajorVersion() isn't stable across retries: once a draft has been
+    // stored it returns the next number up. If this step is re-run, we'd
+    // tell the editor "Draft 3.0" and then store it as "Draft 4.0". Memoizing
+    // per call id pins the version to the one we got the first time.
+    $version = (string) $this->memoize(
       'version.' . $callId,
-      fn (): int => $resources->session->nextVersion(),
+      fn (): string => $resources->session->nextMajorVersion(),
     );
-    $run = $this->runId($version);
+    $run = $this->runId('draft', $version);
     $answers = [];
     $index = 0;
     $failed = '';
@@ -79,7 +74,7 @@ final class DraftContentNode extends Node {
     // The card the editor watches and the stored draft must show the same
     // setup, and snapshot() can throw. So it is read once here, before the
     // first group, and the catch block reuses what it returned.
-    $context = $this->snapshot($resources);
+    $context = $this->snapshot($resources->session);
 
     // The editor should see every group of the content type from the start,
     // not one row turning up at a time. So the rows of the card are built
@@ -124,12 +119,12 @@ final class DraftContentNode extends Node {
         $fields = $this->recallMemo('group.' . $callId . '.' . $groupId);
 
         if (!is_array($fields)) {
-          yield $this->progress($callId, $group, 'drafting', $index, $total);
+          yield $this->progress('drafting', $callId, $group, 'drafting', $index, $total);
           $fields = $this->draftGroup($resources, $group, $run, $this->task($answers));
           $fields = $this->memoize('group.' . $callId . '.' . $groupId, static fn (): array => $fields);
         }
 
-        yield $this->progress($callId, $group, 'drafted', $index, $total);
+        yield $this->progress('drafting', $callId, $group, 'drafted', $index, $total);
         $progress[$groupId]['status'] = 'drafted';
         $answers[$groupId] = $fields;
         $failed = '';
@@ -142,6 +137,10 @@ final class DraftContentNode extends Node {
         'status' => 'drafted',
         'context' => $context,
         'groups' => array_values($progress),
+        // Keep the groups this draft was written against. AmendContentNode
+        // drafts a revision of it against this copy, so editing the template
+        // later on can't change what that revision asks for.
+        'schemaGroups' => $groups,
         'fields' => $fields,
       ]);
       // A resumed run replays this node with its groups already memoized,
@@ -150,8 +149,8 @@ final class DraftContentNode extends Node {
       $this->memoize('recorded.' . $callId, function () use ($resources, $version): bool {
         $resources->session->recordActivity(
           ActivityType::DraftGenerated,
-          'Draft %d generated.',
-          [$version],
+          'Draft %s generated.',
+          [DraftVersion::normalize($version)],
         );
 
         return TRUE;
@@ -175,11 +174,11 @@ final class DraftContentNode extends Node {
         'createdAt' => date('c'),
       ]);
 
-      // A draft holds every field of the content type, and the agent re-sends
-      // its whole thread on every turn, so fields in a tool result would be
-      // paid for on every later request. The model is only told the name of
-      // the draft, and the fields stay in the drafts thread.
-      $result = ['draft' => sprintf('Draft %d', $version), 'version' => $version];
+      // Only give the model the draft's name. The agent re-sends its whole
+      // thread on every turn, so a full set of fields in the tool result
+      // would be paid for on every later request. The fields stay in the
+      // drafts thread.
+      $result = ['draft' => sprintf('Draft %s', DraftVersion::normalize($version)), 'version' => $version];
     }
     catch (\Throwable $e) {
       // The editor only ever reads the short message built below, so the
@@ -204,7 +203,7 @@ final class DraftContentNode extends Node {
       };
 
       if ($failed !== '') {
-        yield $this->progress($callId, ['groupId' => $failed], 'failed', $index, $total);
+        yield $this->progress('drafting', $callId, ['groupId' => $failed], 'failed', $index, $total);
         $progress[$failed]['status'] = 'failed';
         $progress[$failed]['error'] = $message;
       }
@@ -219,6 +218,7 @@ final class DraftContentNode extends Node {
         'status' => 'failed',
         'context' => $context,
         'groups' => array_values($progress),
+        'schemaGroups' => $groups,
         'fields' => [],
         // A failure that belongs to no group has no row to carry it, so the
         // record carries it for the header of the card.
@@ -232,15 +232,15 @@ final class DraftContentNode extends Node {
         if ($failed === '') {
           $resources->session->recordActivity(
             ActivityType::DraftFailed,
-            'Draft %d failed: %s',
-            [$version, $reason],
+            'Draft %s failed: %s',
+            [DraftVersion::normalize($version), $reason],
           );
         }
         else {
           $resources->session->recordActivity(
             ActivityType::DraftFailed,
-            'Draft %d failed in the "%s" group: %s',
-            [$version, $failed, $reason],
+            'Draft %s failed in the "%s" group: %s',
+            [DraftVersion::normalize($version), $failed, $reason],
           );
         }
 
@@ -260,140 +260,6 @@ final class DraftContentNode extends Node {
     $state->set(ToolWorkflowInterface::RESULT_KEY, $result);
 
     return new StopEvent();
-  }
-
-  /**
-   * Reports where one group of one draft stands.
-   *
-   * @param string $callId
-   *   The call whose draft this group belongs to.
-   * @param array $group
-   *   The group being drafted, with its id and its label.
-   * @param string $status
-   *   What is happening to it: drafting, drafted or failed.
-   * @param int $index
-   *   Which group of the set this is, counting from one.
-   * @param int $total
-   *   How many groups the draft holds.
-   *
-   * @return \NeuronAI\Agent\Adapters\Events\ActivityStreamEvent
-   *   The progress event.
-   */
-  private function progress(string $callId, array $group, string $status, int $index, int $total): ActivityStreamEvent {
-    $groupId = (string) $group['groupId'];
-
-    // Two drafts of one reply write the same groups, and the card replaces
-    // the row whose id the event carries. An id built from the group alone
-    // would give both drafts one set of rows, and the second draft would
-    // reset the rows the first one filled. So the id names the call too.
-    return new ActivityStreamEvent(
-      id: sprintf('draft:%s.%s', $callId, $groupId),
-      type: 'drafting',
-      data: [
-        'callId' => $callId,
-        'group' => $groupId,
-        'label' => (string) ($group['label'] ?? $groupId),
-        'status' => $status,
-        'index' => $index,
-        'total' => $total,
-      ],
-    );
-  }
-
-  /**
-   * Runs the drafter of one group and reports the values it wrote.
-   *
-   * @param \Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources $resources
-   *   What this run shares.
-   * @param array $group
-   *   The group definition, with its id and its schema slice.
-   * @param string $run
-   *   The run this draft belongs to.
-   * @param string $task
-   *   What to tell the drafter.
-   *
-   * @return array
-   *   The field values the drafter wrote.
-   *
-   * @throws \Drupal\oe_ai_assistant\Exception\SchemaRetriesExhaustedException
-   *   When no answer of the drafter matched the group schema.
-   */
-  private function draftGroup(DraftContentResources $resources, array $group, string $run, string $task): array {
-    $state = $resources->workflows->createWorkflow('draft_group', [], [
-      'session' => $resources->session,
-      'group' => (string) $group['groupId'],
-      'schema' => (array) $group['schemaSlice'],
-      'task' => $task,
-      'run' => $run,
-    ])->run();
-
-    return (array) $state->get(ValidateNode::FIELDS_KEY, []);
-  }
-
-  /**
-   * Names this run, so two attempts at one draft never share a conversation.
-   *
-   * A replayed step drafts the version it took the first time. A name built
-   * from the version alone would point at the drafter thread of the attempt
-   * that failed, and the drafter would answer from that conversation. So a
-   * random segment separates the two, and the version ties the run to the
-   * draft it wrote.
-   *
-   * @param int $version
-   *   The version this run drafts.
-   *
-   * @return string
-   *   The run id, which names the drafter conversations of this run.
-   */
-  private function runId(int $version): string {
-    return sprintf('draft_%d.%s', $version, Crypt::randomBytesBase64(4));
-  }
-
-  /**
-   * Keeps the draft in a thread of its own.
-   *
-   * No model has to read a draft back, and no agent runs on this thread, so
-   * a record can be as large as the content type needs. A reader asks for one
-   * draft, so the message names its version and the store records it on the
-   * row.
-   *
-   * @param \Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources $resources
-   *   What this run shares.
-   * @param array $draft
-   *   The record of the run: its version, the run that wrote it, its status,
-   *   the snapshot of what the editor set up, the groups with the status each
-   *   one reached, and the field values.
-   */
-  private function storeDraft(DraftContentResources $resources, array $draft): void {
-    $message = (new EditorialAssistantMessage(json_encode($draft)))
-      ->setDraftVersion((string) $draft['version']);
-
-    $resources->store->append($resources->session->draftsThread(), $message);
-  }
-
-  /**
-   * What the editor set up, as a draft of this run records it.
-   *
-   * The labels are stored next to the ids, as they read now, so a draft keeps
-   * what the editor saw even if a term or a template is renamed later. The
-   * file name and the extracted text are dropped, because a draft records
-   * which documents were used and not what they contain.
-   *
-   * @param \Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources $resources
-   *   What this run shares.
-   *
-   * @return array
-   *   The snapshot.
-   */
-  private function snapshot(DraftContentResources $resources): array {
-    return [
-      'tone' => $resources->session->getTone(),
-      'template' => $resources->session->getTemplate(),
-      'documents' => array_map(static function (array $document): array {
-        unset($document['filename'], $document['extract']);
-        return $document;
-      }, $resources->session->getDocuments()),
-    ];
   }
 
   /**

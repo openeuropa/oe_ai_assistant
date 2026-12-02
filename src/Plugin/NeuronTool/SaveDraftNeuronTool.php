@@ -10,6 +10,7 @@ use Drupal\Core\Plugin\Context\EntityContextDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\oe_ai_assistant\Exception\ActionException;
 use Drupal\oe_ai_assistant\Service\DraftSaverInterface;
+use Drupal\oe_ai_assistant\Utility\DraftVersion;
 use NeuronAI\Tools\PropertyType;
 use NeuronAI\Tools\Tool;
 use NeuronAI\Tools\ToolProperty;
@@ -26,7 +27,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   id: SaveDraftNeuronTool::TOOL_ID,
   description: 'Saves a stored draft of this session as an unpublished revision of the content'
   . ' item. The editor confirms on the card before anything is written. Call it with the'
-  . ' version of the draft ("Draft 2" is version 2). Report what the result says: a nodeId'
+  . ' version of the draft ("Draft 2.0" is version "2.0"). Report what the result says: a nodeId'
   . ' means saved, an error means not saved.',
   label: new TranslatableMarkup('Save draft'),
   context_definitions: [
@@ -84,16 +85,20 @@ final class SaveDraftNeuronTool extends NeuronToolPluginBase {
    * Saves the draft of the given version.
    *
    * @return array
-   *   The version, with 'nodeId' and 'previewUrl' when the draft was saved
-   *   or 'error' when it was not.
+   *   The version as "major.minor", with 'nodeId' and 'previewUrl' when the
+   *   draft was saved or 'error' when it was not.
    */
-  public function __invoke(int $version): array {
+  public function __invoke(string $version): array {
+    // The model may ask for "2" when the stored draft is "2.0". The app marks
+    // a rail tab as saved by matching the 'version' we return against the
+    // stored one, so returning "2" would leave the tab unmarked.
+    $version = DraftVersion::normalize($version);
     // A draft gone since the request lets the call run without a decision.
     $draft = $this->draftWithFields($version);
     if ($draft === NULL) {
       return [
         'version' => $version,
-        'error' => sprintf('Draft %d does not exist in this session.', $version),
+        'error' => sprintf('Draft %s does not exist in this session.', DraftVersion::normalize($version)),
       ];
     }
 
@@ -112,7 +117,7 @@ final class SaveDraftNeuronTool extends NeuronToolPluginBase {
    */
   protected function properties(): array {
     return [
-      new ToolProperty('version', PropertyType::INTEGER, 'The version of the draft to save.', TRUE),
+      new ToolProperty('version', PropertyType::STRING, 'The version of the draft to save, e.g. "1.0" or "1.1".', TRUE),
     ];
   }
 
@@ -126,7 +131,7 @@ final class SaveDraftNeuronTool extends NeuronToolPluginBase {
    *   The draft's fields and template id, or NULL when there is none.
    */
   private function draftWithFields(mixed $version): ?array {
-    $draft = $this->getContextValue('session')->getDraftContent((int) $version);
+    $draft = $this->getContextValue('session')->getDraftContent((string) $version);
 
     return $draft === NULL || $draft['fields'] === [] ? NULL : $draft;
   }

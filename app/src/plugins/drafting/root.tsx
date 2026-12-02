@@ -18,13 +18,13 @@ import type { PaneTabItem } from "@/components/ui/pane-tabs";
 import { getConfig } from "@/config";
 import { ApprovalDecisionProvider, type Decision } from "./approval-decision";
 import { ArtifactPane } from "./components/artifact-pane";
-import { ContentTable } from "./components/content-table";
 import { DocumentsPanel } from "./components/documents-panel";
 import { DraftPreview } from "./components/draft-preview";
 import { DraftRail } from "./components/draft-rail";
 import { DraftingThread } from "./components/drafting-thread";
 import { PaneBusyOverlay } from "./components/pane-busy-overlay";
 import {
+  AmendDraftToolUI,
   DraftContentToolUI,
   EditorialEventToolUI,
   GetEditorialContextToolUI,
@@ -78,7 +78,7 @@ function VersionedDraftPreview({
   version,
   onSave,
 }: {
-  version: number;
+  version: string;
   onSave: () => void;
 }) {
   const sessionDrafts = useSessionDrafts();
@@ -143,20 +143,17 @@ function DraftingChat() {
 
   /** Determine what the artifact pane shows. */
   function renderArtifact() {
-    // Versioned drafts get the tabbed live preview pane; legacy
-    // unversioned drafts cannot be addressed by the preview
-    // endpoint and keep the plain data table.
-    if (activeDraftVersion !== null) {
-      return (
-        <VersionedDraftPreview
-          version={activeDraftVersion}
-          onSave={() =>
-            runtime.thread.append(`Save draft ${activeDraftVersion}.`)
-          }
-        />
-      );
+    if (activeDraftVersion === null) {
+      return null;
     }
-    return <ContentTable />;
+    return (
+      <VersionedDraftPreview
+        version={activeDraftVersion}
+        onSave={() =>
+          runtime.thread.append(`Save draft ${activeDraftVersion}.`)
+        }
+      />
+    );
   }
 
   // Editorial context panels, shown as pill buttons under the composer.
@@ -273,6 +270,7 @@ function DraftingChat() {
       <ApprovalDecisionProvider value={decide}>
         {/* Register tool call renderers so they appear inline in chat. */}
         <DraftContentToolUI />
+        <AmendDraftToolUI />
         <EditorialEventToolUI />
         <SaveDraftToolUI />
         <GetEditorialContextToolUI />

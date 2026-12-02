@@ -35,7 +35,9 @@ function renderPane(args: Story["args"]) {
 export const LivePreview: Story = {
   args: {
     sessionId: "dev-session",
-    versionId: 8,
+    versionId: "8.0",
+    createdAt: null,
+    isSaved: false,
     onSave: () => {},
   },
   render: renderPane,
@@ -45,7 +47,9 @@ export const LivePreview: Story = {
 export const DataTab: Story = {
   args: {
     sessionId: "dev-session",
-    versionId: 8,
+    versionId: "8.0",
+    createdAt: null,
+    isSaved: false,
     defaultTab: "data",
     onSave: () => {},
   },
