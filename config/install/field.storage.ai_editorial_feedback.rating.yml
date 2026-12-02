@@ -1,0 +1,26 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - oe_ai_assistant
+    - options
+id: ai_editorial_feedback.rating
+field_name: rating
+entity_type: ai_editorial_feedback
+type: list_string
+settings:
+  allowed_values:
+    -
+      value: up
+      label: 'Thumbs up'
+    -
+      value: down
+      label: 'Thumbs down'
+  allowed_values_function: ''
+module: options
+locked: false
+cardinality: 1
+translatable: false
+indexes: {  }
+persist_with_no_fields: false
+custom_storage: false

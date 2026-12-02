@@ -1,0 +1,6 @@
+langcode: en
+status: true
+dependencies: {  }
+id: message
+label: Message
+description: 'A thumbs up or down on one assistant reply, with an optional comment.'
