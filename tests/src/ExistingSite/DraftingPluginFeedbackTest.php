@@ -12,10 +12,10 @@ use Drupal\oe_ai_assistant\Plugin\NeuronTool\SaveDraftNeuronTool;
 /**
  * Integration test for the feedback actions of the drafting plugin.
  *
- * The editor rates a reply and evaluates a saved draft over HTTP, and reads
- * both back from the transcript. What the test pins is the contract: which
- * bodies the schema takes, which rows accept which kind of feedback, and
- * whose feedback a reader gets.
+ * The editor rates a reply and evaluates a saved draft over HTTP, then
+ * reads both back from the transcript. The tests pin which bodies the
+ * request schema accepts, which rows take which kind of feedback, and
+ * whose feedback a reader gets back.
  */
 class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
 
@@ -39,8 +39,8 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $this->assertSame($user->getAccountName(), $saved['userName']);
     $this->assertArrayNotHasKey('remark', $saved);
 
-    // A second call on the same message edits the feedback it already has,
-    // which is how the editor switches sides or adds a remark.
+    // A second save on the same row updates the feedback this user already
+    // gave, so the id stays the same and only the values change.
     $edited = $this->saveFeedback([
       'sessionId' => $session->id(),
       'messageId' => $reply->uuid(),
@@ -60,8 +60,8 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     ]);
     $this->assertSame(['deleted' => TRUE], json_decode($first['body'], TRUE));
 
-    // Deleting what is already gone leaves the session as the caller asked
-    // for, so it reports the outcome instead of failing.
+    // The second delete has nothing left to remove, and says so instead of
+    // failing the request.
     $second = $this->httpPost('/api/ai/plugins/drafting/delete-feedback', [
       'sessionId' => $session->id(),
       'messageId' => $reply->uuid(),
@@ -72,7 +72,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
-   * The editor evaluates the draft a save wrote.
+   * The editor evaluates a draft the save tool stored.
    */
   public function testDraftEvaluation(): void {
     $user = $this->createUser(['use oe ai assistant']);
@@ -96,7 +96,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
-   * The request schema refuses a body that is not one kind of feedback.
+   * The request schema refuses a mixed body and one with no feedback in it.
    */
   public function testSchemaRefusesMixedBodies(): void {
     $user = $this->createUser(['use oe ai assistant']);
@@ -104,7 +104,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $session = $this->createSession($user);
     $reply = $this->createReply($session, 'The draft is ready.');
 
-    // The fields of the other kind.
+    // The message branch refuses a field of the other kind.
     $mixed = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
       'messageId' => $reply->uuid(),
@@ -114,7 +114,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     ]);
     $this->assertSame(400, $mixed['status']);
 
-    // A rating with nothing to say.
+    // The message branch requires a rating.
     $empty = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
       'messageId' => $reply->uuid(),
@@ -122,7 +122,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     ]);
     $this->assertSame(400, $empty['status']);
 
-    // An evaluation with nothing to say.
+    // The draft branch requires a quality, an issue or a remark.
     $nothing = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
       'messageId' => $reply->uuid(),
@@ -132,7 +132,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
-   * Each kind of feedback takes its own kind of row.
+   * Each feedback takes its own kind of row, and an unknown row is a 404.
    */
   public function testTargetRules(): void {
     $user = $this->createUser(['use oe ai assistant']);
@@ -192,7 +192,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
-   * An auditor reads every editor's feedback, and another editor none.
+   * An auditor reads everyone's feedback in a session, the owner only theirs.
    */
   public function testWhoReadsWhoseFeedback(): void {
     $owner = $this->createUser(['use oe ai assistant']);
@@ -253,6 +253,8 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
    */
   protected function feedbackOf(AiEditorialSessionInterface $session): array {
     $storage = \Drupal::entityTypeManager()->getStorage('ai_editorial_feedback');
+    // The endpoints write in the web process, and this process keeps the
+    // entities it loaded before that write in its static cache.
     $storage->resetCache();
 
     return $storage->loadByProperties(['session' => $session->id()]);
@@ -268,7 +270,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
-   * Writes the result of a save that stored a draft, as the tool settles it.
+   * Writes the tool result row that saving a draft leaves in the thread.
    */
   protected function createSaveResult(AiEditorialSessionInterface $session, string $version): NeuronMessageInterface {
     return $this->createRow($session, 'user', [

@@ -24,9 +24,9 @@ final class FeedbackHooks {
   /**
    * Implements hook_ai_editorial_session_delete().
    *
-   * A feedback references the session and the conversation row it is about.
-   * Both go when the session does, and a feedback left behind points at
-   * neither. So the feedback of the session is deleted here.
+   * Feedback points at the session and at the conversation row it is about,
+   * and both are gone once the session is deleted. Entity references do not
+   * cascade, so we delete the feedback of the session here.
    */
   #[Hook('ai_editorial_session_delete')]
   public function deleteSessionFeedback(EntityInterface $entity): void {

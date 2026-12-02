@@ -32,9 +32,9 @@ final class OeAiAssistantHooks {
     if ($this->currentUser->hasPermission('administer ai editorial sessions')) {
       return;
     }
-    // An auditor reads the feedback of every session, and reaches a session
-    // through queries as much as through its route: the reference a feedback
-    // holds is validated with a query of this kind.
+    // An auditor gives feedback in sessions they do not own, and validating
+    // the session reference of a feedback runs an access-checked query of
+    // this kind. The condition below would make that validation fail.
     if ($this->currentUser->hasPermission('audit ai editorial session')) {
       return;
     }

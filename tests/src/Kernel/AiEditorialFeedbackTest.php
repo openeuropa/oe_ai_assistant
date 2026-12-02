@@ -54,8 +54,9 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
     $author = $this->createUser();
     $session = $this->createSession($author);
     $row = $this->createRow($session);
-    // The session reference is access checked, and only its owner may view
-    // it. Validating as anonymous would fail on the reference as well.
+    // Validating the session reference runs an access-checked query that
+    // only the owner of the session passes. As anonymous, every validate()
+    // below would report one more violation than the test asserts.
     $this->container->get('account_switcher')->switchTo($author);
 
     $rating = $this->createFeedback($session, $row, $author, 'message', []);
@@ -79,7 +80,7 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
-   * Tests what the entity answers about itself.
+   * Tests that a saved feedback reports its session, row, owner and label.
    */
   public function testAccessors(): void {
     $author = $this->createUser();
