@@ -69,6 +69,14 @@ class AiEditorialSessionAccessControlHandler extends EntityAccessControlHandler 
    * Checks access to an existing session.
    */
   protected function checkSessionAccess(AiEditorialSessionInterface $entity, AccountInterface $account, string $operation): AccessResult {
+    // Feedback is reached through its session. The chat, the feedback page
+    // and the feedback entities all check view access on the session first,
+    // so an auditor needs that access on sessions they did not start.
+    $auditor_access = AccessResult::allowedIfHasPermission($account, 'audit ai editorial session');
+    if ($auditor_access->isAllowed()) {
+      return $auditor_access->addCacheableDependency($entity);
+    }
+
     $owner_access = AccessResult::allowedIf((int) $entity->getOwnerId() === (int) $account->id())
       ->addCacheableDependency($entity)
       ->cachePerUser();

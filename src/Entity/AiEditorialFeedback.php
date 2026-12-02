@@ -9,10 +9,11 @@ use Drupal\Core\Entity\Attribute\ContentEntityType;
 use Drupal\Core\Entity\ContentEntityBase;
 use Drupal\Core\Entity\EntityChangedTrait;
 use Drupal\Core\Entity\EntityTypeInterface;
-use Drupal\Core\Entity\EntityViewBuilder;
-use Drupal\Core\Entity\Routing\AdminHtmlRouteProvider;
+use Drupal\oe_ai_assistant\Routing\AiEditorialFeedbackHtmlRouteProvider;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\oe_ai_assistant\AiEditorialFeedbackAccessControlHandler;
+use Drupal\oe_ai_assistant\AiEditorialFeedbackViewBuilder;
 use Drupal\user\EntityOwnerTrait;
 
 /**
@@ -38,13 +39,14 @@ use Drupal\user\EntityOwnerTrait;
     'owner' => 'uid',
   ],
   handlers: [
-    'view_builder' => EntityViewBuilder::class,
+    'access' => AiEditorialFeedbackAccessControlHandler::class,
+    'view_builder' => AiEditorialFeedbackViewBuilder::class,
     'route_provider' => [
-      'html' => AdminHtmlRouteProvider::class,
+      'html' => AiEditorialFeedbackHtmlRouteProvider::class,
     ],
   ],
   links: [
-    'canonical' => '/admin/content/ai/feedback/{ai_editorial_feedback}',
+    'canonical' => '/admin/content/ai/{ai_editorial_session}/feedback/{ai_editorial_feedback}',
   ],
   base_table: 'ai_editorial_feedback',
   admin_permission: 'administer ai editorial sessions',
@@ -94,6 +96,18 @@ class AiEditorialFeedback extends ContentEntityBase implements AiEditorialFeedba
    */
   public function getCreatedTime(): int {
     return (int) $this->get('created')->value;
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * The canonical path of a feedback names its session, and core builds the
+   * route parameters from the entity's own keys alone.
+   */
+  protected function urlRouteParameters($rel): array {
+    return parent::urlRouteParameters($rel) + [
+      'ai_editorial_session' => $this->get('session')->target_id,
+    ];
   }
 
   /**
