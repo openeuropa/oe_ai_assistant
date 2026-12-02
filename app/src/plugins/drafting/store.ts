@@ -18,6 +18,7 @@ import type {
   DraftRunStatus,
   ParsedDraftResult,
 } from "./draft-result";
+import type { Feedback } from "./feedback";
 
 const PLUGIN_ID = "drafting";
 
@@ -80,6 +81,13 @@ export interface DraftingSliceState {
   isArtifactCollapsed: boolean;
   /** Version of the draft currently shown in the pane; null for none. */
   activeDraftVersion: string | null;
+  /**
+   * The feedback of the session, keyed by the id of the message it is on.
+   *
+   * The transcript is seeded once and never rebuilt, so the feedback it
+   * arrived with is copied here, and every later write lands here too.
+   */
+  feedback: Record<string, Feedback[]>;
 }
 
 export const draftingSliceConfig: PluginSliceConfig<DraftingSliceState> = {
@@ -91,6 +99,7 @@ export const draftingSliceConfig: PluginSliceConfig<DraftingSliceState> = {
     selections: {},
     isArtifactCollapsed: false,
     activeDraftVersion: null,
+    feedback: {},
   },
   // Nothing is persisted client side. Confirmed selections are rehydrated
   // from the backend on mount, and the conversation lives server side.
@@ -114,6 +123,22 @@ export function getDraftingState(): DraftingSliceState {
 /** Typed setter for mutations. */
 export function setDraftingState(partial: Partial<DraftingSliceState>): void {
   setPluginState(PLUGIN_ID, partial as Record<string, unknown>);
+}
+
+/** Reads the feedback stored against one message. */
+export function useMessageFeedback(messageId: string | undefined): Feedback[] {
+  const feedback = useDraftingSlice().feedback;
+
+  return messageId === undefined ? [] : (feedback[messageId] ?? []);
+}
+
+/** Replaces the feedback of one message. */
+export function setMessageFeedback(
+  messageId: string,
+  entries: Feedback[],
+): void {
+  const current = getDraftingState().feedback;
+  setDraftingState({ feedback: { ...current, [messageId]: entries } });
 }
 
 /** Reads the confirmed selection for a composer panel. */

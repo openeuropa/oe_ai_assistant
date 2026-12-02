@@ -16,6 +16,7 @@ describe("drafting plugin state", () => {
       draftedFields: {},
       liveDrafts: {},
       selections: {},
+      feedback: {},
       isArtifactCollapsed: false,
       activeDraftVersion: null,
     });
@@ -40,6 +41,7 @@ describe("drafting plugin state", () => {
           },
         },
         selections: { tone: "clear-professional" },
+        feedback: {},
         isArtifactCollapsed: true,
         activeDraftVersion: "2.0",
       }),
@@ -56,6 +58,7 @@ describe("drafting plugin state", () => {
       draftedFields: {},
       liveDrafts: {},
       selections: {},
+      feedback: {},
       isArtifactCollapsed: false,
       activeDraftVersion: null,
     });

@@ -9,6 +9,7 @@
  */
 
 import { getConfig } from "@/config";
+import type { Feedback } from "@/plugins/drafting/feedback";
 import { apiFetch } from "./csrf-token";
 
 /** A tool call stored on a transcript message (OpenAI render shape). */
@@ -26,6 +27,8 @@ export interface SessionToolCall {
 
 /** A single user-visible transcript entry from get-messages. */
 export interface SessionMessage {
+  /** UUID of the stored row, which feedback and other writes address. */
+  id?: string;
   role: string;
   /** Message text; present on user and assistant items only. */
   content?: string;
@@ -36,6 +39,8 @@ export interface SessionMessage {
   toolCalls?: SessionToolCall[];
   /** RFC 3339 creation timestamp of the entry. */
   at?: string;
+  /** The feedback on this message the caller may see. */
+  feedback?: Feedback[];
 }
 
 /**
