@@ -103,19 +103,22 @@ export function ToolCallCard({
 }
 
 /**
- * The footer of a saved draft: the preview link and the evaluation.
+ * The footer of a saved draft, with the preview link and the evaluation.
  *
- * Only a draft the session saved takes an evaluation, and the row that
- * holds it is the result of this call. The reader addresses it by the id
- * the transcript carries on the message the card belongs to.
+ * The evaluation is stored against the message this call was made in, so
+ * the id comes from the message metadata rather than from the call.
  */
-function SavedDraftFooter({ previewUrl }: { previewUrl: string }) {
-  const custom = useAuiState(
-    (s) => s.message.metadata?.custom as Record<string, unknown> | undefined,
-  );
-  const messageId =
-    typeof custom?.messageId === "string" ? custom.messageId : undefined;
-  const controls = useFeedbackControls(messageId, "draft");
+function SavedDraftFooter({
+  previewUrl,
+  toolCallId,
+}: {
+  previewUrl: string;
+  toolCallId: string;
+}) {
+  // An evaluation is addressed by the call it is about, which the card
+  // holds from the moment the call is made. The row the site wrote for
+  // the call has no name the browser knows before the next load.
+  const controls = useFeedbackControls(toolCallId, "draft");
 
   return (
     <DraftFeedbackFooter
@@ -123,6 +126,9 @@ function SavedDraftFooter({ previewUrl }: { previewUrl: string }) {
       colorOf={controls.colorOf}
       previewUrl={previewUrl}
       onSubmit={controls.onSubmitEvaluation}
+      isDisabled={toolCallId === ""}
+      isSaving={controls.isSaving}
+      error={controls.error}
     />
   );
 }
@@ -303,7 +309,10 @@ export const SaveDraftToolUI = makeAssistantToolUI<SaveArgs, unknown>({
           detail={`Saved ${draftName(saved.version)} as an unpublished revision`}
           status={{ type: "complete" }}
         >
-          <SavedDraftFooter previewUrl={saved.previewUrl} />
+          <SavedDraftFooter
+            previewUrl={saved.previewUrl}
+            toolCallId={toolCallId}
+          />
         </ToolCallCard>
       );
     }

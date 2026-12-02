@@ -82,10 +82,14 @@ export interface DraftingSliceState {
   /** Version of the draft currently shown in the pane; null for none. */
   activeDraftVersion: string | null;
   /**
-   * The feedback of the session, keyed by the id of the message it is on.
+   * The feedback of the session, keyed by the id its kind is addressed
+   * by: a rating by the id of its message, an evaluation by the save
+   * call it is about. The thread holds both for a reply that streamed on
+   * this page as much as for one it loaded.
    *
-   * The transcript is seeded once and never rebuilt, so the feedback it
-   * arrived with is copied here, and every later write lands here too.
+   * The thread is seeded once and never rebuilt, so seedFeedback() puts
+   * the feedback of a loaded transcript here, and every later write lands
+   * here too.
    */
   feedback: Record<string, Feedback[]>;
 }
@@ -125,20 +129,17 @@ export function setDraftingState(partial: Partial<DraftingSliceState>): void {
   setPluginState(PLUGIN_ID, partial as Record<string, unknown>);
 }
 
-/** Reads the feedback stored against one message. */
-export function useMessageFeedback(messageId: string | undefined): Feedback[] {
+/** Reads the feedback filed under one target id. */
+export function useMessageFeedback(target: string | undefined): Feedback[] {
   const feedback = useDraftingSlice().feedback;
 
-  return messageId === undefined ? [] : (feedback[messageId] ?? []);
+  return target === undefined ? [] : (feedback[target] ?? []);
 }
 
-/** Replaces the feedback of one message. */
-export function setMessageFeedback(
-  messageId: string,
-  entries: Feedback[],
-): void {
+/** Replaces the feedback filed under one target id. */
+export function setMessageFeedback(target: string, entries: Feedback[]): void {
   const current = getDraftingState().feedback;
-  setDraftingState({ feedback: { ...current, [messageId]: entries } });
+  setDraftingState({ feedback: { ...current, [target]: entries } });
 }
 
 /** Reads the confirmed selection for a composer panel. */

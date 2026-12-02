@@ -304,7 +304,9 @@ DraftingSaveFeedbackOnMessageRequest:
       description: The editorial session that holds the message.
     messageId:
       type: string
-      description: UUID of the stored message, as get-messages returns it.
+      description: >
+        The id of the message, as get-messages returns it and as the chat
+        stream announces it while the reply arrives.
     type:
       type: string
       enum: [message]
@@ -336,15 +338,18 @@ DraftingSaveFeedbackOnDraftRequest:
 DraftingSaveFeedbackOnDraftValues:
   type: object
   description: The fields of an evaluation of a saved draft.
-  required: [sessionId, messageId, type]
+  required: [sessionId, toolCallId, type]
   additionalProperties: false
   properties:
     sessionId:
       type: string
       description: The editorial session that holds the message.
-    messageId:
+    toolCallId:
       type: string
-      description: UUID of the stored message that saved the draft.
+      description: >
+        The save call the evaluation is about. The card holds it from the
+        moment the call is made, so a draft saved in this turn takes an
+        evaluation without waiting for a reload.
     type:
       type: string
       enum: [draft]
@@ -365,6 +370,14 @@ DraftingSaveFeedbackOnDraftValues:
       description: Anything else about the draft.
 
 DraftingDeleteFeedbackRequest:
+  description: >
+    Names the feedback to remove the way the kind addresses it: a rating
+    by its message, an evaluation by the save call it is about.
+  oneOf:
+    - $ref: "../../openapi.yaml#/components/schemas/DraftingDeleteFeedbackOnMessageRequest"
+    - $ref: "../../openapi.yaml#/components/schemas/DraftingDeleteFeedbackOnDraftRequest"
+
+DraftingDeleteFeedbackOnMessageRequest:
   type: object
   required: [sessionId, messageId, type]
   additionalProperties: false
@@ -374,9 +387,25 @@ DraftingDeleteFeedbackRequest:
       description: The editorial session that holds the message.
     messageId:
       type: string
-      description: UUID of the stored message the feedback is on.
+      description: The id of the message the rating is on.
     type:
-      $ref: "../../openapi.yaml#/components/schemas/DraftingFeedbackType"
+      type: string
+      enum: [message]
+
+DraftingDeleteFeedbackOnDraftRequest:
+  type: object
+  required: [sessionId, toolCallId, type]
+  additionalProperties: false
+  properties:
+    sessionId:
+      type: string
+      description: The editorial session that holds the draft.
+    toolCallId:
+      type: string
+      description: The save call the evaluation is about.
+    type:
+      type: string
+      enum: [draft]
 
 DraftingDeleteFeedbackResponse:
   type: object
@@ -398,7 +427,12 @@ DraftingFeedback:
       $ref: "../../openapi.yaml#/components/schemas/DraftingFeedbackType"
     messageId:
       type: string
-      description: UUID of the message the feedback is on.
+      description: The id of the message the feedback is on.
+    toolCallId:
+      type: string
+      description: >
+        The save call an evaluation is about. Absent on a rating, and on
+        an evaluation whose row records no call.
     userId:
       type: string
       description: CMS user id of the author.

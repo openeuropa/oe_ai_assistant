@@ -290,6 +290,21 @@ function formatMessageTime(createdAt: Date): string {
 }
 
 /**
+ * The id the stream opened the last part of a message with.
+ *
+ * A turn can write several messages, and the protocol opens each one
+ * with its own id. The runtime keeps them as the steps of the message it
+ * renders, so the last step is the one the text belongs to.
+ */
+function lastStepMessageId(message: unknown): string | undefined {
+  const steps = (message as { metadata?: { steps?: { messageId?: string }[] } })
+    .metadata?.steps;
+  const last = steps?.[steps.length - 1];
+
+  return typeof last?.messageId === "string" ? last.messageId : undefined;
+}
+
+/**
  * Action row under a message: the copy-to-clipboard control (provided
  * by assistant-ui's action bar) and the message timestamp. The row is
  * always rendered so its height is reserved, but it is only visible
@@ -297,9 +312,12 @@ function formatMessageTime(createdAt: Date): string {
  * keyboard focus (no vertical flickering, no invisible tab stop).
  * Hidden entirely while the message is still streaming.
  *
- * An assistant reply also carries the rating controls. Feedback somebody
- * already gave has to stay readable without hovering the message, so the
- * row drops its hover rule as soon as the message has any.
+ * An assistant reply also carries the rating controls. A turn that calls
+ * a tool draws its card in the same message, and the rating still answers
+ * the words: the id it saves against is the one the stream opened the text
+ * with, which is the row the site stored those words as. A rating somebody
+ * already gave should be readable without hovering the message, so the row
+ * stays visible as soon as a message has one.
  */
 function MessageFooter({
   className = "",
@@ -313,8 +331,13 @@ function MessageFooter({
   const custom = useAuiState(
     (s) => s.message.metadata?.custom as Record<string, unknown> | undefined,
   );
+  // A reply loaded with the transcript holds its id in the metadata. One
+  // that streamed on this page holds the id the stream opened it with,
+  // which the runtime keeps as the message id of its last step. Both are
+  // the id the site stored the row under.
+  const streamedId = useAuiState((s) => lastStepMessageId(s.message));
   const messageId =
-    typeof custom?.messageId === "string" ? custom.messageId : undefined;
+    typeof custom?.messageId === "string" ? custom.messageId : streamedId;
   const controls = useFeedbackControls(messageId, "message");
   const isRated = withRating && controls.entries.length > 0;
 
@@ -336,7 +359,16 @@ function MessageFooter({
       {withRating && (
         <>
           <span aria-hidden="true" className="h-3.5 w-px bg-gray-200" />
-          <MessageRating {...controls} isDisabled={messageId === undefined} />
+          <MessageRating
+            entries={controls.entries}
+            currentUserName={getConfig().userName}
+            colorOf={controls.colorOf}
+            onSave={controls.onSaveRating}
+            onRemove={controls.onRemove}
+            isDisabled={messageId === undefined}
+            isSaving={controls.isSaving}
+            error={controls.error}
+          />
         </>
       )}
     </ActionBarPrimitive.Root>
@@ -376,12 +408,6 @@ function AssistantMessage() {
       part.type === "text" &&
       ((part as { text?: string }).text ?? "").trim().length > 0,
   );
-
-  // A rating answers what the assistant wrote, so a message that also
-  // carries a tool call takes none: the stored conversation keeps the
-  // call in a row of its own, and that row is what a draft evaluation
-  // belongs to.
-  const hasToolCalls = content.some((part) => part.type === "tool-call");
 
   // Show pulsating dots while the run is still waiting for the first
   // content part (text or tool call). A message that finished without any
@@ -436,7 +462,7 @@ function AssistantMessage() {
         />
       </div>
       <MessageError />
-      {hasText && <MessageFooter withRating={!hasToolCalls} />}
+      {hasText && <MessageFooter withRating />}
     </MessagePrimitive.Root>
   );
 }

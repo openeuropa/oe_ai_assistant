@@ -88,8 +88,8 @@ export function toThreadMessage(
   // The author's display name and user id travel in the custom metadata
   // so avatars and the participants list can attribute the turn; the
   // persisted creation time becomes createdAt so timestamps survive
-  // reloads. The id of the stored row travels there too, because the
-  // feedback controls address a message by it.
+  // reloads. The id of the stored row goes in as well, since the feedback
+  // controls look a message up by it.
   return {
     role: message.role as "user" | "assistant",
     content: parts,

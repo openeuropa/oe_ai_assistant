@@ -2,10 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { MessageRating } from "../../../src/plugins/drafting/components/message-rating";
 import { RatingPanel } from "../../../src/plugins/drafting/components/rating-panel";
-import type {
-  Feedback,
-  FeedbackRating,
-} from "../../../src/plugins/drafting/feedback";
+import type { Feedback } from "../../../src/plugins/drafting/feedback";
 import { colorOf, rating } from "./feedback-fixtures";
 
 const meta = {
@@ -99,29 +96,46 @@ export const PanelOfAnotherAuthor: Story = {
   render: () => (
     <div className="max-w-[640px] bg-white p-4">
       <RatingPanel
-        entry={rating("3", {
-          rating: "down",
-          remark:
-            "The milestone dates do not match the programme we were briefed on.",
-        })}
+        authorName="Marc Dubois"
         colorClass={colorOf("3")}
+        isOwn={false}
+        rating="down"
+        remark="The milestone dates do not match the programme we were briefed on."
+        updatedAt="2026-12-01T12:11:00+01:00"
       />
     </div>
   ),
 };
 
-/** The reader's own panel, with the form the pen opens. */
-export const YourPanelEditing: Story = {
+/** The form a thumb opens, before anything is stored. */
+export const FormOnANewRating: Story = {
   args: { entries: [] },
   render: () => (
     <div className="max-w-[640px] bg-white p-4">
       <RatingPanel
-        entry={rating("1", {
-          rating: "up",
-          remark: "The introduction leads on the Centre, as I asked.",
-        })}
+        authorName="Giulia Rossi"
         colorClass={colorOf("1")}
+        isOwn
         isEditing
+        rating="up"
+      />
+    </div>
+  ),
+};
+
+/** The same form on a rating the site holds, which Remove clears. */
+export const FormOnAStoredRating: Story = {
+  args: { entries: [] },
+  render: () => (
+    <div className="max-w-[640px] bg-white p-4">
+      <RatingPanel
+        authorName="Giulia Rossi"
+        colorClass={colorOf("1")}
+        isOwn
+        isEditing
+        rating="up"
+        remark="The introduction leads on the Centre, as I asked."
+        updatedAt="2026-12-01T12:11:00+01:00"
       />
     </div>
   ),
@@ -130,8 +144,8 @@ export const YourPanelEditing: Story = {
 /**
  * The whole interaction, wired to local state.
  *
- * Click a thumb to rate and open the form, save to put the avatar in the
- * row, click an avatar to read what its author wrote.
+ * Click the thumbs as often as you like: nothing is stored until Save,
+ * and the avatar joins the row only then.
  */
 export const Interactive: Story = {
   args: { entries: [] },
@@ -143,45 +157,24 @@ export const Interactive: Story = {
       }),
     ]);
 
-    /** Records a thumb, or clears the rating when the reader unpicks it. */
-    const onRate = (value: FeedbackRating | null) => {
-      setEntries((current) => {
-        const others = current.filter((entry) => !entry.own);
-        if (value === null) {
-          return others;
-        }
-        const own = current.find((entry) => entry.own);
-
-        return [
-          ...others,
-          rating("1", {
-            rating: value,
-            remark: own?.remark,
-            // pending keeps the avatar out of the row until the panel is
-            // saved.
-            pending: own?.pending ?? true,
-          }),
-        ];
-      });
-    };
-
-    /** Saves the remark, which is what puts the avatar in the row. */
-    const onSaveRemark = (remark: string) => {
-      setEntries((current) =>
-        current.map((entry) =>
-          entry.own ? { ...entry, remark, pending: false } : entry,
-        ),
-      );
-    };
-
     return (
       <Reply>
         <MessageRating
           {...args}
           entries={entries}
-          onRate={onRate}
-          onSaveRemark={onSaveRemark}
-          onRemove={() => setEntries((c) => c.filter((entry) => !entry.own))}
+          onSave={async (value, remark) => {
+            setEntries((current) => [
+              ...current.filter((entry) => !entry.own),
+              rating("1", { rating: value, remark }),
+            ]);
+
+            return true;
+          }}
+          onRemove={async () => {
+            setEntries((current) => current.filter((entry) => !entry.own));
+
+            return true;
+          }}
         />
       </Reply>
     );

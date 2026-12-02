@@ -27,7 +27,11 @@ export interface SessionToolCall {
 
 /** A single user-visible transcript entry from get-messages. */
 export interface SessionMessage {
-  /** UUID of the stored row, which feedback and other writes address. */
+  /**
+   * UUID of the stored row, which feedback is saved against. The drafting
+   * plugin sets it on every item; a plugin that collects no feedback uses
+   * the base implementation, which sets none.
+   */
   id?: string;
   role: string;
   /** Message text; present on user and assistant items only. */
@@ -39,7 +43,7 @@ export interface SessionMessage {
   toolCalls?: SessionToolCall[];
   /** RFC 3339 creation timestamp of the entry. */
   at?: string;
-  /** The feedback on this message the caller may see. */
+  /** The feedback on this message the current user may see. */
   feedback?: Feedback[];
 }
 

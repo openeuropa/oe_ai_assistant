@@ -1,39 +1,32 @@
 /**
  * Feedback the users of a session give on what the assistant produced.
  *
- * Two kinds share one shape: a thumbs up or down on an assistant reply, and
- * an evaluation of a draft the session saved. The types come from the
- * OpenAPI contract, and the helpers below are what the controls need to
- * decide what to draw.
+ * Two kinds share one shape. A thumbs up or down goes on an assistant
+ * reply, and an evaluation with stars, issues and a remark goes on a draft
+ * the session saved. The types come from the OpenAPI contract, and the
+ * helpers sort and filter the entries the controls draw.
  */
 
 import type { components } from "@/api/schema";
+import type { SessionMessage } from "@/api/session-messages";
+import { setDraftingState } from "./store";
 
 /** One feedback, as the API returns it. */
 export type ApiFeedback = components["schemas"]["DraftingFeedback"];
 
-/** Which kind of feedback this is, and which fields it carries. */
+/** Whether the feedback is a message rating or a draft evaluation. */
 export type FeedbackType = components["schemas"]["DraftingFeedbackType"];
 
-/** The two directions a message rating can take. */
+/** The two thumbs a reader can choose on a reply. */
 export type FeedbackRating = "up" | "down";
 
 /** One thing an editor can report about a draft. */
 export type FeedbackIssue = components["schemas"]["DraftingFeedbackIssue"];
 
-/**
- * A feedback as the app holds it.
- *
- * The store keeps the rating of the current user from the moment they click
- * a thumb, while the avatar row waits for them to save the panel. Nothing in
- * the API says so, hence the extra flag.
- */
-export interface Feedback extends ApiFeedback {
-  /** The current user rated, and has not saved the panel yet. */
-  pending?: boolean;
-}
+/** One feedback, as the app holds it, which is as the API returns it. */
+export type Feedback = ApiFeedback;
 
-/** What an editor can report about a draft, in the order the form shows. */
+/** What an editor can report about a draft, in the form's own order. */
 export const FEEDBACK_ISSUES: { key: FeedbackIssue; label: string }[] = [
   { key: "accuracy", label: "Accuracy and completeness towards briefing" },
   { key: "terminology", label: "Terminology and language quality" },
@@ -46,10 +39,10 @@ export const FEEDBACK_ISSUES: { key: FeedbackIssue; label: string }[] = [
 export const REMARK_MAX_LENGTH = 500;
 
 /**
- * Orders the feedback of one message, the current user first.
+ * Orders the feedback of one message, the reader's own first.
  *
- * The rest follow in the order they were given, so a reader who returns to a
- * message finds the avatars where they left them.
+ * The rest follow in the order they were given, so a reader who comes back
+ * to a message finds the avatars where they left them.
  */
 export function orderFeedback(entries: Feedback[]): Feedback[] {
   const own = entries.filter((entry) => entry.own);
@@ -60,22 +53,17 @@ export function orderFeedback(entries: Feedback[]): Feedback[] {
   return [...own, ...others];
 }
 
-/** The feedback the current user gave, if any. */
+/** The feedback the reader gave, if any. */
 export function ownFeedback(entries: Feedback[]): Feedback | undefined {
   return entries.find((entry) => entry.own);
 }
 
-/**
- * The feedback that draws an avatar.
- *
- * A rating the current user has not saved from the panel stays out of the
- * row: the filled thumb is what tells them it is recorded.
- */
+/** The entries that get an avatar in the row, in the order it draws them. */
 export function avatarFeedback(entries: Feedback[]): Feedback[] {
-  return orderFeedback(entries).filter((entry) => !entry.pending);
+  return orderFeedback(entries);
 }
 
-/** The ratings of one side of the thumbs, in avatar order. */
+/** The entries behind one thumb, in the order the row draws them. */
 export function ratedWith(
   entries: Feedback[],
   rating: FeedbackRating,
@@ -94,4 +82,18 @@ export function hasEvaluationValues(values: {
     values.issues.length > 0 ||
     values.remark.trim() !== ""
   );
+}
+
+/** Moves the feedback of a loaded transcript into the store. */
+export function seedFeedback(messages: SessionMessage[]): void {
+  const feedback: Record<string, Feedback[]> = {};
+  for (const message of messages) {
+    for (const entry of message.feedback ?? []) {
+      // An evaluation is read on the card of the call it is about, and a
+      // rating on the message it was given on.
+      const target = entry.toolCallId ?? entry.messageId;
+      feedback[target] = [...(feedback[target] ?? []), entry];
+    }
+  }
+  setDraftingState({ feedback });
 }

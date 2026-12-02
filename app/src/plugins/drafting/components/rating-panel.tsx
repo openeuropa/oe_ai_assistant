@@ -1,9 +1,10 @@
 /**
  * The panel that opens under a message, holding one rating.
  *
- * Everyone reads the same panel, their own rating included. The thumb is
- * saved by the time it opens, so there is nothing left to confirm. The pen
- * in the corner swaps the remark for the form, and only its author gets it.
+ * Everyone reads the same panel, their own rating included, and the pen in
+ * the corner opens the form on their own. A thumb opens that form too: a
+ * thumb chooses a rating rather than storing one, and nothing reaches the
+ * site until Save.
  */
 
 import { Check, Pencil, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
@@ -11,33 +12,44 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import type { Feedback } from "../feedback";
+import type { FeedbackRating } from "../feedback";
 import { REMARK_MAX_LENGTH } from "../feedback";
 import { formatDraftDateShort } from "../format-draft-date";
 
 export interface RatingPanelProps {
-  /** The rating this panel shows. */
-  entry: Feedback;
+  /** The author of the rating, named in the heading and on the avatar. */
+  authorName: string;
   /** Background color class of the author, from avatarColorClass(). */
   colorClass: string;
-  /** The form is open instead of the remark. Only the author sees it. */
+  /** The reader wrote this rating, so they may edit and remove it. */
+  isOwn: boolean;
+  /** The thumb the panel shows: the stored one, or the one being chosen. */
+  rating: FeedbackRating;
+  /** What the author wrote, if anything. */
+  remark?: string;
+  /**
+   * RFC 3339 time of the last edit. A rating the reader is composing has
+   * none, and that is also what says it cannot be removed yet.
+   */
+  updatedAt?: string;
+  /** The form is open in place of the remark. */
   isEditing?: boolean;
-  /** Opens the form on the author's own rating. */
+  /** Opens the form on the reader's own rating. */
   onEdit?: () => void;
-  /** Saves the remark, which also puts the author's avatar in the row. */
+  /** Stores the rating with this remark. */
   onSave?: (remark: string) => Promise<void> | void;
-  /** Closes the form and keeps the remark as it was. */
+  /** Closes the form and leaves the stored rating as it was. */
   onCancel?: () => void;
-  /** Removes the whole rating, thumb included. */
+  /** Removes the stored rating. */
   onRemove?: () => Promise<void> | void;
-  /** A request is in flight. */
+  /** A request is in flight, so the buttons wait for it. */
   isSaving?: boolean;
   /** What went wrong with the last request. */
   error?: string;
 }
 
-/** The pill that names the thumb the author chose. */
-function Verdict({ rating }: { rating: string | undefined }) {
+/** The verdict pill, which says which thumb the rating carries. */
+function Verdict({ rating }: { rating: FeedbackRating }) {
   const isUp = rating === "up";
   const Icon = isUp ? ThumbsUp : ThumbsDown;
 
@@ -55,10 +67,14 @@ function Verdict({ rating }: { rating: string | undefined }) {
   );
 }
 
-/** One rating, read-only or with its remark form open. */
+/** One rating, read-only or with its form open. */
 export function RatingPanel({
-  entry,
+  authorName,
   colorClass,
+  isOwn,
+  rating,
+  remark,
+  updatedAt,
   isEditing = false,
   onEdit,
   onSave,
@@ -67,7 +83,7 @@ export function RatingPanel({
   isSaving = false,
   error,
 }: RatingPanelProps) {
-  const [remark, setRemark] = useState(entry.remark ?? "");
+  const [draft, setDraft] = useState(remark ?? "");
 
   return (
     <div
@@ -76,14 +92,14 @@ export function RatingPanel({
       }`}
     >
       <div className="flex items-center gap-2">
-        <UserAvatar name={entry.userName} colorClass={colorClass} size="xs" />
+        <UserAvatar name={authorName} colorClass={colorClass} size="xs" />
         <span className="text-sm font-semibold text-gray-900">
-          {entry.own ? "Your rating" : entry.userName}
+          {isOwn ? "Your rating" : authorName}
         </span>
-        <Verdict rating={entry.rating} />
+        <Verdict rating={rating} />
 
         <span className="ml-auto flex items-center gap-2">
-          {entry.own && !isEditing && (
+          {isOwn && !isEditing && (
             <button
               type="button"
               onClick={onEdit}
@@ -93,26 +109,28 @@ export function RatingPanel({
               <Pencil size={14} />
             </button>
           )}
-          <span className="text-xs text-gray-400">
-            {formatDraftDateShort(new Date(entry.updatedAt))}
-          </span>
+          {updatedAt && (
+            <span className="text-xs text-gray-400">
+              {formatDraftDateShort(new Date(updatedAt))}
+            </span>
+          )}
         </span>
       </div>
 
       {isEditing ? (
         <div className="mt-2">
           <label
-            htmlFor={`remark-${entry.id}`}
+            htmlFor="rating-remark"
             className="mb-1 block text-xs text-gray-500"
           >
             Remark (optional)
           </label>
           <Textarea
-            id={`remark-${entry.id}`}
-            value={remark}
+            id="rating-remark"
+            value={draft}
             maxLength={REMARK_MAX_LENGTH}
             placeholder="What made this answer good or bad?"
-            onChange={(event) => setRemark(event.target.value)}
+            onChange={(event) => setDraft(event.target.value)}
             className="min-h-16 text-sm text-gray-900"
           />
           <div className="mt-2 flex items-center gap-2">
@@ -120,10 +138,10 @@ export function RatingPanel({
               size="sm"
               className="cursor-pointer"
               disabled={isSaving}
-              onClick={() => void onSave?.(remark)}
+              onClick={() => void onSave?.(draft)}
             >
               <Check size={14} />
-              Save
+              {isSaving ? "Saving" : "Save"}
             </Button>
             <Button
               size="sm"
@@ -134,24 +152,27 @@ export function RatingPanel({
             >
               Cancel
             </Button>
-            <Button
-              size="sm"
-              variant="destructive"
-              className="cursor-pointer"
-              disabled={isSaving}
-              onClick={() => void onRemove?.()}
-            >
-              <Trash2 size={14} />
-              Remove rating
-            </Button>
-            <span className="ml-auto text-xs tabular-nums text-gray-400">
-              {remark.length} / {REMARK_MAX_LENGTH}
+            {/* Only a rating the site already holds can be taken away. */}
+            {updatedAt && (
+              <Button
+                size="sm"
+                variant="destructive"
+                className="cursor-pointer"
+                disabled={isSaving}
+                onClick={() => void onRemove?.()}
+              >
+                <Trash2 size={14} />
+                Remove rating
+              </Button>
+            )}
+            <span className="ml-auto text-xs text-gray-400 tabular-nums">
+              {draft.length} / {REMARK_MAX_LENGTH}
             </span>
           </div>
         </div>
       ) : (
         <p className="mt-2 text-sm leading-relaxed text-gray-700">
-          {entry.remark || <span className="text-gray-400">No remark.</span>}
+          {remark || <span className="text-gray-400">No remark.</span>}
         </p>
       )}
 
