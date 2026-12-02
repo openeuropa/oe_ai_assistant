@@ -2,13 +2,9 @@
  * Draft result parser.
  *
  * Normalises the value stored as a draft_content tool-call result into a
- * consistent shape. The backend persists two formats:
- *
- *   - Versioned: `{version, context, fields}` introduced when provenance
- *     tracking was added. The context captures the tone, template, and
- *     documents that were active when the draft was generated.
- *   - Legacy flat: any other object-like value where the object itself is
- *     the fields map.
+ * consistent shape. The backend stores `{version, context, fields}`, where
+ * the context captures the tone, template, and documents that were active
+ * when the draft was generated.
  */
 
 import type { components } from "@/api/schema";
@@ -38,12 +34,51 @@ export interface DraftContext {
   documents: DraftDocumentSnapshot[];
 }
 
-/** Normalized draft result: versioned shape or legacy flat fields map. */
+/**
+ * Where one field group of a draft stands.
+ *
+ * Only an amendment reports "carried": the call didn't name this group for
+ * rewriting, so it keeps the values its source draft already had.
+ */
+export type DraftGroupStatus =
+  | "pending"
+  | "drafting"
+  | "drafted"
+  | "failed"
+  | "carried";
+
+/** One field group of a draft, with the progress the run reported for it. */
+export interface DraftGroupProgress {
+  /** The group id, which is unique within the content type. */
+  id: string;
+  /** The group label, as the content type defines it. */
+  label: string;
+  status: DraftGroupStatus;
+  /** The error recorded for a failed group. Absent for every other status. */
+  error?: string;
+}
+
+/**
+ * Where the drafting run that produces a draft stands.
+ *
+ * A running draft has no fields to display yet, and a failed one never gets
+ * any, so the card opens the artifact pane only when the run is drafted. A
+ * stored record is never running: the run streams its progress instead.
+ */
+export type DraftRunStatus = "running" | "drafted" | "failed";
+
+/** Normalized draft result. */
 export interface ParsedDraftResult {
-  /** Numeric version when the versioned shape is detected; null for legacy. */
-  version: number | null;
-  /** Editorial context present in versioned shape; null for legacy. */
+  /** "major.minor" version (e.g. "1.1"); null when the result has none. */
+  version: string | null;
+  /** Editorial context of the draft; null when the result has no version. */
   context: DraftContext | null;
+  /** The groups the run drafted; empty for a record that stored none. */
+  groups: DraftGroupProgress[];
+  /** What the run that wrote this record ended as. */
+  status: DraftRunStatus;
+  /** The error of a run that failed outside any group; empty otherwise. */
+  error: string;
   /** The field values for this draft, keyed by field name. */
   fields: Record<string, unknown>;
 }
@@ -89,28 +124,60 @@ function normaliseContext(raw: unknown): DraftContext {
 }
 
 /**
- * Parses a draft_content tool-call result into a normalised shape.
+ * Normalises the groups of a stored record.
  *
- * Versioned detection: an object with a numeric `version` and an object
- * `fields`. Everything else that is object-like is treated as a legacy flat
- * fields map. Null/undefined/non-object inputs produce empty fields.
+ * Elements are stored verbatim by the backend. A stored record or a stream
+ * event without `groups` gives an empty list, so the card shows no group rows.
+ */
+function normaliseGroups(raw: unknown): DraftGroupProgress[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw as DraftGroupProgress[];
+}
+
+/**
+ * Parses a drafting_draft_content or drafting_amend_draft tool-call result
+ * into a normalised shape.
+ *
+ * A result is a draft when it carries a "major.minor" `version`. A run
+ * that wrote no draft has a status and no version, and gives a failed
+ * result with empty fields. Anything else gives empty fields.
  */
 export function parseDraftResult(result: unknown): ParsedDraftResult {
+  const empty = {
+    version: null,
+    context: null,
+    groups: [],
+    status: "drafted" as const,
+    error: "",
+  };
+
   if (!isPlainObject(result)) {
-    return { version: null, context: null, fields: {} };
+    return { ...empty, fields: {} };
   }
 
-  const hasNumericVersion = typeof result["version"] === "number";
-  const hasObjectFields = isPlainObject(result["fields"]);
+  const version = result["version"];
 
-  if (hasNumericVersion && hasObjectFields) {
+  if (typeof version === "string") {
     return {
-      version: result["version"] as number,
+      version,
       context: normaliseContext(result["context"]),
-      fields: result["fields"] as Record<string, unknown>,
+      groups: normaliseGroups(result["groups"]),
+      status: result["status"] === "failed" ? "failed" : "drafted",
+      error: typeof result["error"] === "string" ? result["error"] : "",
+      fields: isPlainObject(result["fields"]) ? result["fields"] : {},
     };
   }
 
-  // Legacy flat map: the whole result object is the fields map.
-  return { version: null, context: null, fields: result };
+  if (result["status"] === "failed") {
+    return {
+      ...empty,
+      status: "failed",
+      error: typeof result["error"] === "string" ? result["error"] : "",
+      fields: {},
+    };
+  }
+
+  return { ...empty, fields: {} };
 }

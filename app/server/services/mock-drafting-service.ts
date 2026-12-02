@@ -17,8 +17,6 @@ import type {
 import type {
   ChatOptions,
   DraftingService,
-  DraftSavePayload,
-  DraftSaveResult,
   StreamEvent,
 } from "./drafting-service";
 import { emitDraftToolCall, extractFieldsToStream } from "./drafting-service";
@@ -40,6 +38,8 @@ interface BundleDraftingFixture {
 }
 
 const DEFAULT_USAGE = { inputTokens: 0, outputTokens: 0 };
+/** The call id of the mock's gated save; only one ever waits at a time. */
+const SAVE_CALL_ID = "mock-save-call";
 const DRAFT_INTENT_PATTERN =
   /\b(draft|generate|write|create|prepare|regenerate|rewrite|revise|update)\b/i;
 const FIXTURE_CACHE = new Map<string, BundleDraftingFixture | null>();
@@ -93,28 +93,50 @@ function selectDraftedFields(
   );
 }
 
+/**
+ * Matches the message the Save button sends, "Save draft N." or "Save draft
+ * N.M.".
+ *
+ * That message contains "draft", so DRAFT_INTENT_PATTERN matches it too.
+ * Without this check first, the mock would write a new version instead of
+ * saving the one the editor is looking at.
+ */
+const SAVE_INTENT_PATTERN = /^\s*save draft (\d+(?:\.\d+)?)/i;
+
 /** True when the prompt should trigger a mock draft fixture. */
 function isDraftRequest(message: string, fieldsToStream: string[]): boolean {
+  if (SAVE_INTENT_PATTERN.test(message)) {
+    return false;
+  }
+
   return fieldsToStream.length > 0 || DRAFT_INTENT_PATTERN.test(message);
+}
+
+/** The draft version a save request names, or null for another prompt. */
+export function saveRequestVersion(message: string): string | null {
+  const match = message.match(SAVE_INTENT_PATTERN);
+
+  return match?.[1] ?? null;
 }
 
 export class MockDraftingService implements DraftingService {
   private nextNodeId = 42000;
-
   /**
    * Draft history per session: fields keyed by version, mirroring the
-   * Drupal backend's draft_content result history. The save action
-   * resolves the requested version from here.
+   * Drupal backend's drafting_draft_content result history. Its size numbers
+   * the next draft version.
    */
   private readonly draftsBySession = new Map<
     string,
-    Map<number, Record<string, unknown>>
+    Map<string, Record<string, unknown>>
   >();
+  /** The version a waiting save call named, until the editor decides it. */
+  private pendingSaveVersion: string | null = null;
 
   constructor(private readonly store: ConversationStore) {}
 
   async *chat(opts: ChatOptions): AsyncGenerator<StreamEvent> {
-    const { message, sessionId, bundle } = opts;
+    const { message, sessionId, bundle, approval } = opts;
     const messageId = randomUUID();
     const fieldsToStream = extractFieldsToStream(message);
 
@@ -137,6 +159,16 @@ export class MockDraftingService implements DraftingService {
       } else if (!fixture) {
         assistantText = `Mock drafting mode does not have a fixture for bundle "${bundle}".`;
         yield* this.createTextStep(assistantText);
+      } else if (approval) {
+        // A decision arrives as a turn of its own, and answers the call
+        // it names. No model turn is spent on the outcome, as on the site.
+        assistantText = "";
+        yield* this.createSaveResultStep(sessionId, approval);
+      } else if (saveRequestVersion(message) !== null) {
+        assistantText = "";
+        yield* this.createSaveRequestStep(
+          saveRequestVersion(message) as string,
+        );
       } else if (isDraftRequest(message, fieldsToStream)) {
         const useRegeneratedVariant =
           fieldsToStream.length > 0 ||
@@ -145,11 +177,11 @@ export class MockDraftingService implements DraftingService {
           ? fixture.drafts.regenerated
           : fixture.drafts.initial;
 
-        // Record the draft under the next version so save can resolve it.
+        // Record the draft under the next version.
         const versions =
           this.draftsBySession.get(sessionId) ??
-          new Map<number, Record<string, unknown>>();
-        const version = versions.size + 1;
+          new Map<string, Record<string, unknown>>();
+        const version = `${versions.size + 1}.0`;
         versions.set(version, variant.fields);
         this.draftsBySession.set(sessionId, versions);
 
@@ -188,23 +220,6 @@ export class MockDraftingService implements DraftingService {
     return this.store.getTranscript(sessionId);
   }
 
-  save(body: DraftSavePayload): DraftSaveResult | null {
-    // Resolve the requested version from the session's draft history,
-    // the way the Drupal backend does; unknown versions are rejected.
-    const fields = this.draftsBySession
-      .get(body.sessionId ?? "")
-      ?.get(body.version ?? 0);
-    if (!fields) {
-      return null;
-    }
-    this.nextNodeId += 1;
-    const nodeId = String(this.nextNodeId);
-    return {
-      nodeId,
-      previewUrl: `/node/${nodeId}/latest`,
-    };
-  }
-
   private async *createTextStep(text: string): AsyncGenerator<StreamEvent> {
     yield { type: "start-step" };
     yield* this.streamText(text);
@@ -231,10 +246,70 @@ export class MockDraftingService implements DraftingService {
     yield { type: "text-end" };
   }
 
+  /**
+   * Emits a save call that waits, the way the site's gated tool does.
+   *
+   * The call carries no result, which is what makes the card in the thread
+   * ask the editor to confirm it. The decision turn carries only the call
+   * ID, so remember the version here; on the site Neuron re-runs
+   * SaveDraftNeuronTool with the call's own arguments instead.
+   */
+  private async *createSaveRequestStep(
+    version: string,
+  ): AsyncGenerator<StreamEvent> {
+    this.pendingSaveVersion = version;
+    yield { type: "start-step" };
+    yield {
+      type: "tool-call-start",
+      id: SAVE_CALL_ID,
+      toolCallId: SAVE_CALL_ID,
+      toolName: "drafting_save_draft",
+    };
+    yield { type: "tool-call-delta", argsText: JSON.stringify({ version }) };
+    yield { type: "tool-call-end" };
+    yield {
+      type: "finish-step",
+      finishReason: "stop",
+      usage: DEFAULT_USAGE,
+      isContinued: false,
+    };
+  }
+
+  /** Answers the call the editor decided, and says what came of it. */
+  private async *createSaveResultStep(
+    sessionId: string,
+    approval: { callId: string; decision: "approve" | "reject" },
+  ): AsyncGenerator<StreamEvent> {
+    const version = this.pendingSaveVersion ?? "";
+    this.pendingSaveVersion = null;
+    const fields = this.draftsBySession.get(sessionId)?.get(version);
+
+    let result: Record<string, unknown>;
+    if (approval.decision !== "approve") {
+      result = { cancelled: true };
+    } else if (!fields) {
+      result = {
+        version,
+        error: `Draft ${version} does not exist in this session.`,
+      };
+    } else {
+      this.nextNodeId += 1;
+      const nodeId = String(this.nextNodeId);
+      result = {
+        version,
+        nodeId,
+        previewUrl: `/node/${nodeId}/latest`,
+        draftName: `Draft ${version}`,
+      };
+    }
+
+    yield { type: "tool-result", toolCallId: approval.callId, result };
+  }
+
   private async *createDraftStep(
     variant: DraftFixtureVariant,
     fieldsToStream: string[],
-    version: number,
+    version: string,
   ): AsyncGenerator<StreamEvent> {
     const selectedFields = selectDraftedFields(variant.fields, fieldsToStream);
 
@@ -258,13 +333,24 @@ export class MockDraftingService implements DraftingService {
     plan[0].status = "done";
     yield { type: "data-plan", data: [...plan] };
 
-    // Emit the drafted fields.
+    // Emit the drafted fields in the versioned shape the Drupal backend
+    // sends. parseDraftResult() reads a payload with no numeric version as
+    // a legacy flat fields map and returns version null, so the rail would
+    // list a "Draft null" entry next to the real draft.
     yield {
       type: "data-drafted-fields",
-      data: selectedFields,
+      data: {
+        version,
+        status: "drafted",
+        context: null,
+        groups: [],
+        error: "",
+        fields: selectedFields,
+        createdAt: new Date().toISOString(),
+      },
     };
 
-    // Emit the draft_content tool call so the clickable card appears
+    // Emit the drafting_draft_content tool call so the clickable card appears
     // inline, with the versioned result shape the Drupal backend uses.
     yield* emitDraftToolCall({
       version,

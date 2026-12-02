@@ -92,10 +92,27 @@ export type DataStreamLifecycleEvent =
 
 // -- Drafting plugin custom data events --
 
-/** Custom data event carrying drafted field values. */
+/** Custom data event carrying a drafted version, its context and fields. */
 export interface DraftedFieldsEvent {
   type: "data-drafted-fields";
-  data: Record<string, unknown>;
+  data: {
+    version: string;
+    context: Record<string, unknown> | null;
+    fields: Record<string, unknown>;
+  };
+  /** When true, this is a progressive update (not accumulated). */
+  transient?: true;
+}
+
+/** Custom data event carrying an amended version, its context and fields. */
+export interface AmendedFieldsEvent {
+  type: "data-amended-fields";
+  data: {
+    version: string;
+    sourceVersion: string;
+    context: Record<string, unknown> | null;
+    fields: Record<string, unknown>;
+  };
   /** When true, this is a progressive update (not accumulated). */
   transient?: true;
 }
@@ -113,7 +130,10 @@ export interface EchoDataEvent {
 }
 
 /** Union of all SSE events emitted by the drafting plugin. */
-export type DraftingSSEEvent = DataStreamLifecycleEvent | DraftedFieldsEvent;
+export type DraftingSSEEvent =
+  | DataStreamLifecycleEvent
+  | DraftedFieldsEvent
+  | AmendedFieldsEvent;
 
 /** Union of all SSE events emitted by the echo plugin. */
 export type EchoSSEEvent = StartEvent | FinishEvent | EchoDataEvent;

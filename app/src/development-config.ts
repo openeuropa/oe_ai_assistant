@@ -14,6 +14,13 @@ export const developmentConfig = {
     drafting: {
       entityTypeId: "node",
       bundle: "oe_news",
+      toolLabels: {
+        drafting_draft_content: "Draft content",
+        drafting_amend_draft: "Amend draft",
+        drafting_get_history: "Get draft history",
+        context_get_session_activity: "Get session activity",
+        drafting_save_draft: "Save draft",
+      },
       preview: {
         // Served by the Express mock API during standalone development.
         url: "/api/plugins/drafting/preview?sessionId={sessionId}&version={versionId}",

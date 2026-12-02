@@ -8,7 +8,9 @@ use Drupal\Component\Datetime\TimeInterface;
 use Drupal\content_moderation\ModerationInformationInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\node\NodeInterface;
+use Drupal\oe_ai_assistant\Entity\ActivityType;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
+use Drupal\oe_ai_assistant\Utility\DraftVersion;
 
 /**
  * Saves a drafted node built from LLM-produced field values.
@@ -32,8 +34,9 @@ class DraftSaver implements DraftSaverInterface {
   /**
    * {@inheritdoc}
    */
-  public function save(AiEditorialSessionInterface $session, array $fields, ?string $templateId, int $version): array {
+  public function save(AiEditorialSessionInterface $session, array $fields, ?string $templateId, string $version): array {
     $existingNode = $session->getNode();
+    $draftName = DraftVersion::normalize($version);
 
     /** @var \Drupal\node\NodeInterface $node */
     $node = $this->draftAssembler->assemble($session->getContentType(), $fields, $templateId, $existingNode);
@@ -43,7 +46,7 @@ class DraftSaver implements DraftSaverInterface {
     }
     else {
       $node->setNewRevision(TRUE);
-      $node->setRevisionLogMessage(sprintf('Draft %d from session %s', $version, $session->label()));
+      $node->setRevisionLogMessage(sprintf('Draft %s from session %s', $draftName, $session->label()));
       $node->setRevisionUserId((int) $this->currentUser->id());
       $node->setRevisionCreationTime($this->time->getRequestTime());
     }
@@ -64,9 +67,21 @@ class DraftSaver implements DraftSaverInterface {
       $session->setNode((int) $node->id())->save();
     }
 
+    // The activity record follows what was written, so it is recorded here
+    // rather than in the caller. $existingNode is read before the save, so
+    // it still tells a new node from a new revision of one.
+    $session->recordActivity(
+      ActivityType::DraftSaved,
+      $existingNode === NULL
+        ? 'Draft %s saved to the CMS as a new node (node %s).'
+        : 'Draft %s saved to the CMS as a new revision of node %s.',
+      [$draftName, (string) $node->id()],
+    );
+
     return [
       'nodeId' => (string) $node->id(),
       'previewUrl' => $this->buildPreviewUrl($node),
+      'draftName' => sprintf('Draft %s', $draftName),
     ];
   }
 
@@ -80,7 +95,9 @@ class DraftSaver implements DraftSaverInterface {
    *   Relative URL for the node preview.
    */
   private function buildPreviewUrl(NodeInterface $node): string {
-    return $this->moderationInformation->isModeratedEntity($node)
+    // Core's latest-version route refuses a node with no pending revision, so
+    // only a draft saved over a published revision is previewed there.
+    return $this->moderationInformation->hasPendingRevision($node)
       ? '/node/' . $node->id() . '/latest'
       : '/node/' . $node->id();
   }

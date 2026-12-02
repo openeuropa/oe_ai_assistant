@@ -8,6 +8,7 @@ use Drupal\Core\Entity\ContentEntityBase;
 use Drupal\Core\Entity\EntityChangedTrait;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
+use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\node\NodeInterface;
 use Drupal\user\EntityOwnerTrait;
@@ -47,6 +48,7 @@ use Drupal\user\EntityOwnerTrait;
  *   links = {
  *     "canonical" = "/admin/content/ai/{ai_editorial_session}",
  *     "history" = "/admin/content/ai/{ai_editorial_session}/history",
+ *     "activity" = "/admin/content/ai/{ai_editorial_session}/activity",
  *     "add-page" = "/admin/content/ai/add",
  *     "add-form" = "/admin/content/ai/add/{ai_editorial_session_type}",
  *     "delete-form" = "/admin/content/ai/{ai_editorial_session}/delete",
@@ -140,6 +142,157 @@ class AiEditorialSession extends ContentEntityBase implements AiEditorialSession
   public function setNode(int $nid): AiEditorialSessionInterface {
     $this->set('node', $nid);
     return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function conversationThreads(): array {
+    $threads = [];
+    foreach ($this->conversationRows() as $row) {
+      $threads[(string) $row->get('thread_id')->value][] = $row;
+    }
+
+    return $threads;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function editorialThread(): string {
+    return 'editorial.session_' . $this->id();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function conversationThread(string $threadId): array {
+    $rows = \Drupal::entityTypeManager()
+      ->getStorage('neuron_message')
+      ->loadByProperties(['oe_ai_session' => (int) $this->id(), 'thread_id' => $threadId]);
+    // Keyed by row id, so sorting the keys is what puts the oldest first.
+    ksort($rows);
+
+    return array_values($rows);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function conversationToolResults(): array {
+    $results = [];
+    foreach ($this->conversationRows() as $row) {
+      $results = array_merge($results, $row->getToolResults());
+    }
+
+    return $results;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function deleteConversation(): void {
+    $storage = \Drupal::entityTypeManager()->getStorage('neuron_message');
+    $storage->delete($storage->loadByProperties(['oe_ai_session' => (int) $this->id()]));
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function recordActivity(ActivityType $type, string $message, array $arguments = [], ?int $uid = NULL): void {
+    // A format that does not match its arguments is a mistake in the
+    // caller, and sprintf() raises ArgumentCountError for it. The catch
+    // below answers for the storage, so the message is built before it.
+    $text = $arguments === [] ? $message : sprintf($message, ...$arguments);
+
+    try {
+      $this->activityStorage()->create([
+        'session' => $this->id(),
+        'type' => $type->value,
+        'uid' => $uid ?? \Drupal::currentUser()->id(),
+        // The created field defaults to the time the request came in. A
+        // chat request can draft for a minute, so two drafts of one reply
+        // would share one timestamp. We take the current time here.
+        'created' => \Drupal::time()->getCurrentTime(),
+        'message' => $text,
+      ])->save();
+    }
+    catch (\Throwable $e) {
+      // The caller has already made the change it reports, for example
+      // a saved tone. If this write throws, the editor gets a 500 for a
+      // change that did save. So we log the failure and return.
+      \Drupal::logger('oe_ai_assistant')->error('The activity of session @session could not be recorded: @message', [
+        '@session' => (string) $this->id(),
+        '@message' => $e->getMessage(),
+        'exception' => $e,
+      ]);
+    }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getLatestActivity(?int $limit = NULL): array {
+    $storage = $this->activityStorage();
+    // Two entries can share a second, so we sort by id and not by the
+    // created time. The query gives us the newest entries first, and
+    // ksort() puts them back in the order they happened.
+    $query = $this->activityQuery()->sort('id', 'DESC');
+    if ($limit !== NULL) {
+      $query->range(0, $limit);
+    }
+    $ids = $query->execute();
+    $entries = $storage->loadMultiple($ids);
+    ksort($entries);
+
+    return array_values($entries);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function deleteActivity(): void {
+    $storage = $this->activityStorage();
+    $storage->delete($storage->loadMultiple($this->activityQuery()->execute()));
+  }
+
+  /**
+   * Returns the storage that holds the activity entries.
+   */
+  private function activityStorage(): EntityStorageInterface {
+    return \Drupal::entityTypeManager()->getStorage('ai_editorial_session_activity');
+  }
+
+  /**
+   * Starts a query over the activity entries of this session.
+   *
+   * Callers reach these entries only through the session, and the
+   * session's own access check has already run. So the query skips the
+   * access check.
+   */
+  private function activityQuery(): QueryInterface {
+    return $this->activityStorage()->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('session', (int) $this->id());
+  }
+
+  /**
+   * The stored messages of this session, oldest first.
+   *
+   * Read by the reference the message store stamps on every row it writes, so
+   * nothing here depends on how a thread ID is spelled.
+   *
+   * @return \Drupal\ai_neuron\Entity\NeuronMessageInterface[]
+   *   The stored messages.
+   */
+  private function conversationRows(): array {
+    $rows = \Drupal::entityTypeManager()
+      ->getStorage('neuron_message')
+      ->loadByProperties(['oe_ai_session' => (int) $this->id()]);
+    // Keyed by row id, so sorting the keys is what puts the oldest first.
+    ksort($rows);
+
+    return $rows;
   }
 
   /**

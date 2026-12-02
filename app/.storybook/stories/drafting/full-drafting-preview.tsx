@@ -2,8 +2,8 @@
  * Shared full drafting plugin preview for stories.
  *
  * Composes the complete drafting plugin UI: the chat thread seeded with a
- * realistic transcript (event chips, versioned draft cards, a save tool
- * call), the composer tabs, and the artifact pane showing the latest
+ * realistic transcript (versioned draft cards and a save tool call), the
+ * composer tabs, and the artifact pane showing the latest
  * draft. Mirrors the layout of the plugin root component with a local
  * mock runtime instead of the backend stream. Used by the "Full plugin"
  * drafting story and by the "Full app" shell story.
@@ -15,8 +15,8 @@ import { useState } from "react";
 import type { SessionMessage } from "../../../src/api/session-messages";
 import { CardSelectPane } from "../../../src/components/ui/card-select-pane";
 import { ArtifactPane } from "../../../src/plugins/drafting/components/artifact-pane";
-import { ContentTable } from "../../../src/plugins/drafting/components/content-table";
 import { DocumentsPanel } from "../../../src/plugins/drafting/components/documents-panel";
+import { DraftPreview } from "../../../src/plugins/drafting/components/draft-preview";
 import { DraftRail } from "../../../src/plugins/drafting/components/draft-rail";
 import { DraftingThread } from "../../../src/plugins/drafting/components/drafting-thread";
 import {
@@ -52,7 +52,7 @@ function draftFields(
   };
 }
 
-/** Draft 1: Dev Editor's plain first draft. */
+/** Draft 1.0: Dev Editor's plain first draft. */
 const v1Fields = draftFields(
   "New EU rules for artificial intelligence",
   "The EU introduces the first comprehensive rules for artificial intelligence.",
@@ -64,7 +64,7 @@ const v1Fields = draftFields(
     "overseeing conformity assessments.</p>",
 );
 
-/** Draft 2: punchier headline and a standfirst. */
+/** Draft 2.0: punchier headline and a standfirst. */
 const v2Fields = draftFields(
   "EU AI Act enters into force",
   "From today, the world's first comprehensive AI rulebook applies across " +
@@ -77,7 +77,7 @@ const v2Fields = draftFields(
     "before entering the market.</p>",
 );
 
-/** Draft 3: reworked in the formal register. */
+/** Draft 3.0: reworked in the formal register. */
 const v3Fields = draftFields(
   "EU AI Act enters into force",
   "The Artificial Intelligence Act applies across the Union as of today, " +
@@ -90,7 +90,7 @@ const v3Fields = draftFields(
     "within twelve months of the entry into force.</p>",
 );
 
-/** Draft 4: Commissioner quote and the AI Office added. */
+/** Draft 4.0: Commissioner quote and the AI Office added. */
 const v4Fields = draftFields(
   "EU AI Act enters into force",
   "The Artificial Intelligence Act applies across the Union as of today, " +
@@ -105,7 +105,7 @@ const v4Fields = draftFields(
     "enforcement across Member States.</p>",
 );
 
-/** Draft 5: legally corrected timeline and softened claims. */
+/** Draft 5.0: legally corrected timeline and softened claims. */
 const v5Fields = draftFields(
   "EU AI Act enters into force",
   "The Artificial Intelligence Act applies across the Union as of today, " +
@@ -121,7 +121,7 @@ const v5Fields = draftFields(
     "said the Commissioner for Internal Market.</p>",
 );
 
-/** Draft 6: restructured into three subheaded sections for the site. */
+/** Draft 6.0: restructured into three subheaded sections for the site. */
 const v6Fields = draftFields(
   "EU AI Act enters into force",
   "The Artificial Intelligence Act applies across the Union as of today, " +
@@ -139,7 +139,7 @@ const v6Fields = draftFields(
     "in twelve, and most remaining duties within twenty-four months.</p>",
 );
 
-/** Draft 7: trimmed middle section and a bulleted timeline. */
+/** Draft 7.0: trimmed middle section and a bulleted timeline. */
 const v7Fields = draftFields(
   "EU AI Act enters into force",
   "The Artificial Intelligence Act applies across the Union as of today, " +
@@ -161,7 +161,7 @@ const v7Fields = draftFields(
     "</ul>",
 );
 
-/** Draft 8: the final, consistency-checked version. */
+/** Draft 8.0: the final, consistency-checked version. */
 const v8Fields = draftFields(
   "EU AI Act enters into force",
   "The world's first comprehensive AI rulebook applies across the Union " +
@@ -194,9 +194,9 @@ function draftCall(
 ) {
   return [
     {
-      function: { name: "draft_content" },
+      function: { name: "drafting_draft_content" },
       result: {
-        version,
+        version: `${version}.0`,
         context: {
           tone: {
             id: toneLabel.toLowerCase().replace(/\s+/g, "-"),
@@ -215,19 +215,12 @@ function draftCall(
  * Persisted-transcript fixture simulating a full editorial session.
  * Several editors take turns one after another (sessions have no real
  * concurrency: one active user at any moment), handing the work over as
- * they come and go. Covers user turns from five authors, event chips,
- * eight draft versions, and save tool calls, all mapped through the
+ * they come and go. Covers user turns from five authors, eight draft
+ * versions, and save tool calls, all mapped through the
  * real hydrate path so the story exercises the same rendering pipeline
  * as a reloaded session.
  */
 const transcript: SessionMessage[] = [
-  {
-    role: "event",
-    type: "session_start",
-    summary: "Session started",
-    at: "2026-08-19T09:00:00Z",
-  },
-
   // Dev Editor opens the session and produces the first two drafts.
   {
     role: "user",
@@ -273,7 +266,7 @@ const transcript: SessionMessage[] = [
     content:
       "Done. The headline now leads with the legal effect starting today " +
       "and a standfirst sums up the risk-based approach in one line. " +
-      "Draft 2 is on the right.",
+      "Draft 2.0 is on the right.",
     toolCalls: draftCall(2, "Clear and professional", v2Fields),
   },
   {
@@ -292,12 +285,6 @@ const transcript: SessionMessage[] = [
   },
 
   // Maria Rossi takes over: formal tone and institutional additions.
-  {
-    role: "event",
-    type: "tone",
-    summary: "Tone changed from Clear and professional to Formal",
-    at: "2026-08-19T09:40:00Z",
-  },
   {
     role: "user",
     userName: "Maria Rossi",
@@ -330,7 +317,7 @@ const transcript: SessionMessage[] = [
     content:
       "Added a two-sentence quote in the middle section on the immediate " +
       "obligations for providers, and a closing paragraph introducing the " +
-      "AI Office as the supervision and enforcement hub. Draft 4 is " +
+      "AI Office as the supervision and enforcement hub. Draft 4.0 is " +
       "ready for review.",
     toolCalls: draftCall(4, "Formal", v4Fields),
   },
@@ -361,22 +348,8 @@ const transcript: SessionMessage[] = [
       "'must prepare to comply' where the duties are not yet applicable.",
     toolCalls: draftCall(5, "Formal", v5Fields),
   },
-  // Saving happens through the pane's Save button, which records a
-  // durable timeline event; no chat exchange is involved.
-  {
-    role: "event",
-    type: "save",
-    summary: "Draft 5 saved as unpublished revision",
-    at: "2026-08-19T10:25:00Z",
-  },
 
   // Ana Silva restructures the piece for the website layout.
-  {
-    role: "event",
-    type: "template",
-    summary: "Template changed to News article with paragraphs",
-    at: "2026-08-19T11:30:00Z",
-  },
   {
     role: "user",
     userName: "Ana Silva",
@@ -410,7 +383,7 @@ const transcript: SessionMessage[] = [
       "and now goes straight into the obligations.\n" +
       "- The closing timeline is a four-item bullet list, one per " +
       "milestone, each starting with the date.\n\n" +
-      "Draft 7 is on the right.",
+      "Draft 7.0 is on the right.",
     toolCalls: draftCall(7, "Formal", v7Fields),
   },
 
@@ -431,15 +404,8 @@ const transcript: SessionMessage[] = [
       "months' where the body was corrected to twenty-four, one date was " +
       "written in US format, and the AI Office was introduced twice after " +
       "the restructuring. All aligned now, and the quote attribution " +
-      "matches the official title. This is Draft 8, ready for scheduling.",
+      "matches the official title. This is Draft 8.0, ready for scheduling.",
     toolCalls: draftCall(8, "Formal", v8Fields),
-  },
-  // Peter saves the final version through the pane's Save button.
-  {
-    role: "event",
-    type: "save",
-    summary: "Draft 8 saved as unpublished revision",
-    at: "2026-08-19T12:40:00Z",
   },
 ];
 
@@ -468,7 +434,7 @@ export function seedDraftingPreviewState(): void {
     ...draftingSliceConfig.initialState,
     draftedFields: v8Fields,
     // The seeded fields belong to the latest draft in the transcript.
-    activeDraftVersion: 8,
+    activeDraftVersion: "8.0",
   });
 }
 
@@ -489,7 +455,7 @@ export function FullDraftingPreview() {
   const [toneId, setToneId] = useState(defaultToneId);
   const documents = useDraftingDocuments();
   const template = useDraftingTemplate();
-  const { draftedFields } = useDraftingSlice();
+  const { draftedFields, activeDraftVersion } = useDraftingSlice();
   // Mirror the root component: the pane only exists with an artifact.
   const hasArtifact = Object.keys(draftedFields).length > 0;
 
@@ -588,9 +554,15 @@ export function FullDraftingPreview() {
 
         {/* Middle panel: artifact pane with the open draft. The seeded
             transcript always carries drafts, so the rail can restore it. */}
-        {hasArtifact && (
+        {hasArtifact && activeDraftVersion !== null && (
           <ArtifactPane canCollapse>
-            <ContentTable onSave={() => {}} />
+            <DraftPreview
+              sessionId="dev-session"
+              versionId={activeDraftVersion}
+              createdAt={null}
+              isSaved={false}
+              onSave={() => {}}
+            />
           </ArtifactPane>
         )}
 

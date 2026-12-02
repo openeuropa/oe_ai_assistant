@@ -1,0 +1,332 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Nodes;
+
+use Drupal\Component\Utility\Unicode;
+use Drupal\oe_ai_assistant\Entity\ActivityType;
+use Drupal\oe_ai_assistant\Exception\SchemaRetriesExhaustedException;
+use Drupal\oe_ai_assistant\Neuron\ToolWorkflowInterface;
+use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources;
+use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Events\DraftContentRequestEvent;
+use Drupal\oe_ai_assistant\Utility\DraftVersion;
+use NeuronAI\Agent\Adapters\Events\CustomStreamEvent;
+use NeuronAI\Workflow\Events\StopEvent;
+use NeuronAI\Workflow\WorkflowState;
+
+/**
+ * Writes one draft of a session, a field group at a time.
+ *
+ * The editor watches the groups fill in, so this node yields where each one
+ * stands as it reaches it.
+ */
+final class DraftContentNode extends GroupDraftingNodeBase {
+
+  /**
+   * The group that carries the title and the summary of the content.
+   */
+  private const MAIN_GROUP = 'main_fields';
+
+  /**
+   * Builds the node.
+   *
+   * @param string $callId
+   *   The tool call this draft answers. It names the progress the editor
+   *   watches, and the records that keep a replayed step from drafting twice.
+   * @param string $brief
+   *   What the editor asked for, as the agent passed it to the tool. Empty
+   *   when the agent sent none.
+   */
+  public function __construct(
+    private readonly string $callId,
+    private readonly string $brief,
+  ) {}
+
+  /**
+   * Writes the draft, a field group at a time, and records the outcome.
+   *
+   * Each group is drafted by the draft_group workflow, which checks the
+   * answer against the schema of the group and asks again while it does not
+   * match.
+   */
+  public function __invoke(
+    DraftContentRequestEvent $event,
+    WorkflowState $state,
+    DraftContentResources $resources,
+  ): \Generator {
+    $callId = $this->callId;
+    $groups = $resources->session->getFieldGroups();
+    $total = count($groups);
+    // nextMajorVersion() isn't stable across retries: once a draft has been
+    // stored it returns the next number up. If this step is re-run, we'd
+    // tell the editor "Draft 3.0" and then store it as "Draft 4.0". Memoizing
+    // per call id pins the version to the one we got the first time.
+    $version = (string) $this->memoize(
+      'version.' . $callId,
+      fn (): string => $resources->session->nextMajorVersion(),
+    );
+    $run = $this->runId('draft', $version);
+    $answers = [];
+    $index = 0;
+    $failed = '';
+
+    // The card the editor watches and the stored draft must show the same
+    // setup, and snapshot() can throw. So it is read once here, before the
+    // first group, and the catch block reuses what it returned.
+    $context = $this->snapshot($resources->session);
+
+    // The editor should see every group of the content type from the start,
+    // not one row turning up at a time. So the rows of the card are built
+    // here and sent with draft-started, before the first group is drafted.
+    $progress = [];
+    foreach ($groups as $group) {
+      $groupId = (string) $group['groupId'];
+      $progress[$groupId] = [
+        'id' => $groupId,
+        'label' => (string) ($group['label'] ?? $groupId),
+        'status' => 'pending',
+      ];
+    }
+
+    yield new CustomStreamEvent('draft-started', [
+      'version' => $version,
+      'callId' => $callId,
+      'context' => $context,
+      'groups' => array_values($progress),
+    ]);
+
+    try {
+      // A content type with no field group would produce a draft with no
+      // fields. The editor would be told a draft is ready and would open an
+      // empty form. So the run fails here and the model reports it.
+      if ($groups === []) {
+        throw new \RuntimeException(sprintf(
+          'The "%s" content type has no field group to draft.',
+          $resources->session->getContentType(),
+        ));
+      }
+
+      foreach ($groups as $group) {
+        $index++;
+        $groupId = (string) $group['groupId'];
+        $failed = $groupId;
+
+        // On a retry, a group that was already drafted keeps that draft and
+        // is not reported as "drafting" again. We can't wrap the drafting in
+        // memoize(), because it has to yield and a closure can't yield on
+        // behalf of this generator. So the recorded value is read back here.
+        $fields = $this->recallMemo('group.' . $callId . '.' . $groupId);
+
+        if (!is_array($fields)) {
+          yield $this->progress('drafting', $callId, $group, 'drafting', $index, $total);
+          $fields = $this->draftGroup($resources, $group, $run, $this->task($answers));
+          $fields = $this->memoize('group.' . $callId . '.' . $groupId, static fn (): array => $fields);
+        }
+
+        yield $this->progress('drafting', $callId, $group, 'drafted', $index, $total);
+        $progress[$groupId]['status'] = 'drafted';
+        $answers[$groupId] = $fields;
+        $failed = '';
+      }
+
+      $fields = $this->assemble($groups, $answers);
+      $this->storeDraft($resources, [
+        'version' => $version,
+        'run' => $run,
+        'status' => 'drafted',
+        'context' => $context,
+        'groups' => array_values($progress),
+        // Keep the groups this draft was written against. AmendContentNode
+        // drafts a revision of it against this copy, so editing the template
+        // later on can't change what that revision asks for.
+        'schemaGroups' => $groups,
+        'fields' => $fields,
+      ]);
+      // A resumed run replays this node with its groups already memoized,
+      // and the record is append-only. A second entry would tell the
+      // editor the same draft was written twice.
+      $this->memoize('recorded.' . $callId, function () use ($resources, $version): bool {
+        $resources->session->recordActivity(
+          ActivityType::DraftGenerated,
+          'Draft %s generated.',
+          [DraftVersion::normalize($version)],
+        );
+
+        return TRUE;
+      });
+
+      // The tool result holds no field values, so the pane can't read them
+      // off it. They are sent as an event of their own instead, which is what
+      // shows the draft without a reload. After a reload the pane reads the
+      // draft back from the drafts thread.
+      yield new CustomStreamEvent('drafted-fields', [
+        'version' => $version,
+        'callId' => $callId,
+        'status' => 'drafted',
+        'context' => $context,
+        'groups' => array_values($progress),
+        'error' => '',
+        'fields' => $fields,
+        // After a reload the pane shows the timestamp of the row the draft
+        // was stored in, and the browser clock would disagree with it. So
+        // server time is sent here, and the two match.
+        'createdAt' => date('c'),
+      ]);
+
+      // Only give the model the draft's name. The agent re-sends its whole
+      // thread on every turn, so a full set of fields in the tool result
+      // would be paid for on every later request. The fields stay in the
+      // drafts thread.
+      $result = ['draft' => sprintf('Draft %s', DraftVersion::normalize($version)), 'version' => $version];
+    }
+    catch (\Throwable $e) {
+      // The editor only ever reads the short message built below, so the
+      // group, the session and the run go to the log for whoever has to work
+      // out why the draft failed.
+      $resources->logger->error('Drafting @group of session @session failed in run @run: @message', [
+        '@group' => $failed === '' ? 'the set' : sprintf('the "%s" group', $failed),
+        '@session' => (string) $resources->session->id(),
+        '@run' => $run,
+        '@message' => $e->getMessage(),
+        'exception' => $e,
+      ]);
+
+      // An exception message can carry a gateway response, and the agent
+      // repeats to the editor whatever this result holds. A schema failure
+      // only names fields of the editor's own template, so that one is passed
+      // on and the rest become a fixed sentence.
+      $message = match (TRUE) {
+        $e instanceof SchemaRetriesExhaustedException => $e->getMessage(),
+        $failed === '' => 'The draft could not be written.',
+        default => 'The group could not be drafted.',
+      };
+
+      if ($failed !== '') {
+        yield $this->progress('drafting', $callId, ['groupId' => $failed], 'failed', $index, $total);
+        $progress[$failed]['status'] = 'failed';
+        $progress[$failed]['error'] = $message;
+      }
+
+      // The editor reads the card again after a reload, so a run that failed
+      // is stored the way a run that worked is. Its status is "failed", which
+      // is how listDrafts() and getDraftContent() keep it out of the drafts
+      // the editor can open.
+      $this->storeDraft($resources, [
+        'version' => $version,
+        'run' => $run,
+        'status' => 'failed',
+        'context' => $context,
+        'groups' => array_values($progress),
+        'schemaGroups' => $groups,
+        'fields' => [],
+        // A failure that belongs to no group has no row to carry it, so the
+        // record carries it for the header of the card.
+        'error' => $failed === '' ? $message : '',
+      ]);
+      // A schema failure names every field of the template that missed.
+      // The record travels back to the model on every later turn, so the
+      // entry carries the opening of the reason and no more.
+      $reason = Unicode::truncate($message, 200, TRUE, TRUE);
+      $this->memoize('recorded.' . $callId, function () use ($resources, $version, $failed, $reason): bool {
+        if ($failed === '') {
+          $resources->session->recordActivity(
+            ActivityType::DraftFailed,
+            'Draft %s failed: %s',
+            [DraftVersion::normalize($version), $reason],
+          );
+        }
+        else {
+          $resources->session->recordActivity(
+            ActivityType::DraftFailed,
+            'Draft %s failed in the "%s" group: %s',
+            [DraftVersion::normalize($version), $failed, $reason],
+          );
+        }
+
+        return TRUE;
+      });
+
+      yield new CustomStreamEvent('draft-failed', [
+        'version' => $version,
+        'callId' => $callId,
+        'group' => $failed,
+        'error' => $message,
+      ]);
+
+      $result = ['error' => $message, 'group' => $failed, 'version' => $version];
+    }
+
+    $state->set(ToolWorkflowInterface::RESULT_KEY, $result);
+
+    return new StopEvent();
+  }
+
+  /**
+   * Merges what each group answered into one field map.
+   *
+   * A model does not always key its answer the way the schema asks, and the
+   * main group can come back with fields that belong to another group. So we
+   * take from each answer only the fields of the group that answered, and
+   * drop the rest.
+   *
+   * @param array $groups
+   *   The field groups of the run, each with groupId and fieldNames.
+   * @param array $answers
+   *   What each group answered, keyed by group id.
+   *
+   * @return array
+   *   The field values, keyed by field name.
+   */
+  private function assemble(array $groups, array $answers): array {
+    $fields = [];
+    foreach ($groups as $group) {
+      $answer = $answers[$group['groupId']];
+      if ($group['groupId'] === self::MAIN_GROUP) {
+        $fields = array_merge($fields, array_intersect_key($answer, array_flip($group['fieldNames'])));
+        continue;
+      }
+
+      foreach ($group['fieldNames'] as $fieldName) {
+        if (array_key_exists($fieldName, $answer)) {
+          $fields[$fieldName] = $answer[$fieldName];
+        }
+      }
+    }
+
+    return $fields;
+  }
+
+  /**
+   * Builds what this run tells one group's drafter.
+   *
+   * A drafter only sees its own thread, so without a task it would write
+   * about a subject of its own choosing. The task gives it the brief and
+   * whatever the earlier groups wrote.
+   *
+   * @param array $answers
+   *   What the groups drafted so far wrote, keyed by group id.
+   *
+   * @return string
+   *   The task.
+   */
+  private function task(array $answers): string {
+    // The drafter is told what the editor wants and nothing else. The
+    // conversation would carry every sentence the assistant ever wrote,
+    // including what it said about a document the editor has since taken
+    // away, and a drafter cannot tell those apart. The material comes from
+    // the document tools, which answer for the documents the session holds
+    // now.
+    $task = "What the editor asked for:\n" . $this->brief . "\n\n";
+
+    // A later group must fit the title and the summary the main group wrote,
+    // so the task carries them.
+    if (isset($answers[self::MAIN_GROUP])) {
+      $task .= "Main fields already generated:\n"
+        . json_encode($answers[self::MAIN_GROUP]) . "\n\n";
+    }
+
+    return $task . 'Generate content for the fields in the provided schema. Follow the brief.';
+  }
+
+}

@@ -7,12 +7,14 @@ namespace Drupal\oe_ai_assistant_test\Plugin\AiProvider;
 use Drupal\Core\Config\ImmutableConfig;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\ai\Attribute\AiProvider;
+use Drupal\ai\Dto\TokenUsageDto;
 use Drupal\ai\Base\AiProviderClientBase;
 use Drupal\ai\Enum\AiModelCapability;
 use Drupal\ai\OperationType\Chat\ChatInput;
 use Drupal\ai\OperationType\Chat\ChatInterface;
 use Drupal\ai\OperationType\Chat\ChatMessage;
 use Drupal\ai\OperationType\Chat\ChatOutput;
+use Drupal\ai\OperationType\Chat\Tools\ToolsFunctionOutput;
 
 /**
  * Programmable mock AI provider with FIFO response queue.
@@ -49,6 +51,8 @@ class MockAiProvider extends AiProviderClientBase implements ChatInterface {
    */
   public static function enqueue(MockResponse $response): void {
     $state = \Drupal::state();
+    // The web process consumes the queue, so the test process reads it fresh.
+    $state->resetCache();
     $queue = $state->get(static::QUEUE_KEY, []);
     $queue[] = serialize($response);
     $state->set(static::QUEUE_KEY, $queue);
@@ -70,6 +74,7 @@ class MockAiProvider extends AiProviderClientBase implements ChatInterface {
    *   TRUE if all responses have been consumed.
    */
   public static function isEmpty(): bool {
+    \Drupal::state()->resetCache();
     $queue = \Drupal::state()->get(static::QUEUE_KEY, []);
     return empty($queue);
   }
@@ -85,6 +90,8 @@ class MockAiProvider extends AiProviderClientBase implements ChatInterface {
    *   Array of call log entries.
    */
   public static function getCallLog(): array {
+    // The web process writes the log, so the test process reads it fresh.
+    \Drupal::state()->resetCache();
     return \Drupal::state()->get(static::LOG_KEY, []);
   }
 
@@ -148,9 +155,33 @@ class MockAiProvider extends AiProviderClientBase implements ChatInterface {
       return new ChatOutput($iterator, $input->getMessages(), []);
     }
 
-    // Non-streaming mode: return complete message at once.
+    // Non-streaming mode: return complete message at once. The usage goes
+    // on the output, which is where drupal/ai reports it; a streamed
+    // response carries it on the message instead.
     $message = new ChatMessage('assistant', $response->text);
-    return new ChatOutput($message, $input->getMessages(), []);
+    if ($response->toolCalls !== NULL) {
+      // A non-streaming response reports its tool calls complete at once,
+      // and not in the incremental delta format the streaming path
+      // assembles through setTools().
+      $tools = [];
+      foreach ($response->toolCalls as $toolCall) {
+        $fn = $toolCall['function'] ?? [];
+        $arguments = $fn['arguments'] ?? [];
+        if (is_string($arguments)) {
+          $arguments = json_decode($arguments, TRUE) ?? [];
+        }
+        $output = new ToolsFunctionOutput(NULL, $toolCall['id'] ?? '', $arguments);
+        $output->setName($fn['name'] ?? '');
+        $tools[] = $output;
+      }
+      $message->setTools($tools);
+    }
+    $usage = $response->tokenUsage === NULL ? NULL : new TokenUsageDto(
+      input: $response->tokenUsage['input'] ?? 0,
+      output: $response->tokenUsage['output'] ?? 0,
+    );
+
+    return new ChatOutput($message, $input->getMessages(), [], $usage);
   }
 
   /**

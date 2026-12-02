@@ -6,9 +6,16 @@ namespace Drupal\Tests\oe_ai_assistant\ExistingSite;
 
 use Drupal\Core\Url;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
+use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
+use Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore;
+use Drupal\oe_ai_assistant\Neuron\Chat\Messages\EditorialAssistantMessage;
+use Drupal\oe_ai_assistant\Utility\DraftVersion;
 use Drupal\oe_ai_assistant_test\Plugin\AiProvider\MockAiProvider;
 use Drupal\Tests\oe_ai_assistant\Traits\ExistingSiteConfigBackupTrait;
 use Drupal\user\UserInterface;
+use NeuronAI\Workflow\Persistence\PersistenceInterface;
+use NeuronAI\Workflow\WorkflowEngine;
+use NeuronAI\Workflow\WorkflowStatus;
 use weitzman\DrupalTestTraits\ExistingSiteBase;
 
 /**
@@ -37,6 +44,13 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
   protected array $sessions = [];
 
   /**
+   * The IDs of existing entities before the test, keyed by entity type.
+   *
+   * @var array
+   */
+  protected array $existingEntityIds = [];
+
+  /**
    * The CSRF token of the logged-in browser session, fetched on demand.
    */
   protected ?string $csrfToken = NULL;
@@ -62,6 +76,12 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
           'provider_id' => 'mock_ai',
           'model_id' => 'mock-model',
         ],
+        // The draft_group workflow drafts each group through a
+        // structured response, same as DraftingTurnTest's kernel setup.
+        'chat_with_structured_response' => [
+          'provider_id' => 'mock_ai',
+          'model_id' => 'mock-model',
+        ],
       ])
       ->save();
 
@@ -72,16 +92,29 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
    * {@inheritdoc}
    */
   protected function tearDown(): void {
-    // Remove any conversation messages persisted against the test sessions.
-    $storage = \Drupal::entityTypeManager()
-      ->getStorage('ai_conversation_message');
-    foreach ($this->sessions as $session) {
-      $storage->deleteForHost($session);
+    try {
+      // Remove any conversation messages persisted against the test
+      // sessions.
+      foreach ($this->sessions as $session) {
+        $session->deleteConversation();
+        $engine = new WorkflowEngine(\Drupal::service(PersistenceInterface::class));
+        // The engine throws on a run that is still leased, and a test
+        // aborted mid-turn leaves one behind. Thrown from tearDown, that
+        // would replace the failure the test was reporting, so only drop
+        // a run that has suspended.
+        if ($engine->inspect($session->editorialThread())?->status === WorkflowStatus::Suspended) {
+          $engine->abandon($session->editorialThread());
+        }
+      }
     }
-
-    MockAiProvider::reset();
-    $this->restoreConfiguration();
-    parent::tearDown();
+    finally {
+      // Reset these whatever happened above. The mock queue and the
+      // provider configuration outlive the test, and the next one reads
+      // both.
+      MockAiProvider::reset();
+      $this->restoreConfiguration();
+      parent::tearDown();
+    }
   }
 
   /**
@@ -109,48 +142,27 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
   }
 
   /**
-   * Seeds a conversation message hosted by the session.
+   * Records a draft of a session, as DraftContentNode::storeDraft() does.
    *
-   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
-   *   The session hosting the conversation.
-   * @param string $role
-   *   The message role.
-   * @param string $content
-   *   The message text.
-   * @param array $toolCalls
-   *   Optional tool calls to store on the message.
-   * @param int|null $uid
-   *   Optional author user ID, set on user turns.
+   * A reader finds one draft by its version. The row therefore carries the
+   * session and the version.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
+   *   The session the draft belongs to.
+   * @param array $draft
+   *   The record of the run, as the node writes it.
    */
-  protected function seedMessage(AiEditorialSessionInterface $session, string $role, string $content, array $toolCalls = [], ?int $uid = NULL): void {
-    /** @var \Drupal\oe_ai_assistant\Entity\AiConversationMessageInterface $message */
-    $message = \Drupal::entityTypeManager()->getStorage('ai_conversation_message')
-      ->create([
-        'host_entity_type' => $session->getEntityTypeId(),
-        'host_entity_id' => (int) $session->id(),
-        'role' => $role,
-        'content' => $content,
-      ] + ($uid !== NULL ? ['uid' => $uid] : []));
-    if ($toolCalls) {
-      $message->setToolCalls($toolCalls);
-    }
-    $message->save();
-  }
+  protected function storeDraft(ContentCreationSessionInterface $session, array $draft): void {
+    // DraftContentNode always stores a normalized "major.minor" version,
+    // and draftResult() normalizes the version it looks up. A fixture
+    // stored under a plain "1" would never be found again.
+    $draft['version'] = DraftVersion::normalize((string) $draft['version']);
+    $message = (new EditorialAssistantMessage(json_encode($draft)))
+      ->setDraftVersion($draft['version']);
 
-  /**
-   * Loads the persisted top-level transcript for a session.
-   *
-   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
-   *   The session hosting the conversation.
-   *
-   * @return \Drupal\oe_ai_assistant\Entity\AiConversationMessageInterface[]
-   *   The transcript entities.
-   */
-  protected function loadTranscript(AiEditorialSessionInterface $session): array {
-    $storage = \Drupal::entityTypeManager()
-      ->getStorage('ai_conversation_message');
-    $storage->resetCache();
-    return $storage->loadTranscript($session);
+    \Drupal::service(EditorialMessageStore::class)
+      ->forSession($session)
+      ->append($session->draftsThread(), $message);
   }
 
   /**
@@ -308,6 +320,102 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
       $this->fail(sprintf('Term "%s" was not found in "%s".', $name, $vid));
     }
     return (string) $term->id();
+  }
+
+  /**
+   * Seeds a completed draft version into the session's drafts thread.
+   *
+   * A draft is a row of the session's drafts thread. The editor's own
+   * conversation holds none.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
+   *   The session hosting the conversation.
+   * @param int $version
+   *   The draft version number.
+   * @param array $fields
+   *   The drafted field values, keyed by field machine name.
+   * @param string|null $templateId
+   *   The template id to snapshot in the result context, or NULL for none.
+   */
+  protected function seedDraft(AiEditorialSessionInterface $session, int $version, array $fields, ?string $templateId = NULL): void {
+    assert($session instanceof ContentCreationSessionInterface);
+    $this->storeDraft($session, [
+      'version' => $version,
+      'run' => sprintf('draft_%d.abcdef', $version),
+      'context' => [
+        'tone' => NULL,
+        'template' => $templateId !== NULL ? ['id' => $templateId, 'label' => $templateId] : NULL,
+        'documents' => [],
+      ],
+      'fields' => $fields,
+    ]);
+  }
+
+  /**
+   * Records existing entity IDs so test-created entities can be cleaned up.
+   */
+  protected function trackEntityType(string $entityType): void {
+    $this->existingEntityIds[$entityType] = \Drupal::entityTypeManager()
+      ->getStorage($entityType)
+      ->getQuery()
+      ->accessCheck(FALSE)
+      ->execute();
+  }
+
+  /**
+   * Deletes entities created during the test.
+   */
+  protected function deleteTestEntities(): void {
+    foreach ($this->existingEntityIds as $entityType => $previousIds) {
+      $storage = \Drupal::entityTypeManager()->getStorage($entityType);
+      $currentIds = $storage->getQuery()->accessCheck(FALSE)->execute();
+      $newIds = array_diff($currentIds, $previousIds);
+      if ($newIds) {
+        $storage->delete($storage->loadMultiple($newIds));
+      }
+    }
+  }
+
+  /**
+   * Parses SSE events from a raw response body string.
+   *
+   * Each SSE frame is a "data: <json>\n\n" block. This method splits
+   * the body, decodes the JSON, and returns structured event data.
+   *
+   * @param string $body
+   *   The raw SSE response body.
+   *
+   * @return array
+   *   Array of parsed event arrays, each with a 'type' key.
+   */
+  protected function parseSseEvents(string $body): array {
+    $events = [];
+    $frames = preg_split('/\n\n+/', trim($body));
+
+    foreach ($frames as $frame) {
+      $frame = trim($frame);
+      if ($frame === '') {
+        continue;
+      }
+
+      $data = '';
+      foreach (explode("\n", $frame) as $line) {
+        if (str_starts_with($line, 'data: ')) {
+          $data .= substr($line, 6);
+        }
+      }
+
+      if ($data === '' || $data === '[DONE]') {
+        continue;
+      }
+
+      $decoded = json_decode($data, TRUE);
+      if (is_array($decoded) && isset($decoded['type'])) {
+        $events[] = $decoded;
+      }
+    }
+
+    return $events;
   }
 
 }

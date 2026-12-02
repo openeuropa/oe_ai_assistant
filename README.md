@@ -9,7 +9,6 @@ Drupal AI.
 - Drupal 11
 - PHP 8.3+
 - [AI module](https://www.drupal.org/project/ai) (^1.3)
-- [AI Agents](https://www.drupal.org/project/ai_agents) (^1.3)
 - Content Moderation (core)
 - [Document Loader](https://www.drupal.org/project/document_loader) (^2.0)
 - [State Machine](https://www.drupal.org/project/state_machine) (^1.14)
@@ -78,6 +77,77 @@ exist until you also build the app yourself or pull the pre-built release artifa
 |-------|--------|-------------|
 | `/api/ai/plugins/{plugin_id}/{action}` | POST | Dispatch plugin actions |
 | `/node/{node}/ai-assistant` | GET | AI Assistant tab on node pages |
+
+## Architecture
+
+A chat turn is one run of the `editorial` agent. The agent calls the drafting tool, whose work is the
+`draft_content` workflow: `WorkflowToolNode` runs that workflow in place of executing the tool, forwards what
+the run reports into the stream of the turn, and settles the call with its result. The turn then carries on to
+the inference that reports the draft. `draft_content` runs `draft_group` once per field group, to write and
+validate the fields of that group. In the diagram, rounded boxes are agents, rectangles are workflow nodes,
+orange is the streaming path and grey is stored state.
+
+```mermaid
+flowchart LR
+  B["Browser (assistant-ui)"]
+  DP["DraftingPlugin::chat()<br/>withChannel(SseChannel), 409 while a turn runs"]
+  B -- "POST /chat" --> DP
+
+  subgraph ET["editorial agent, one run per turn"]
+    direction TB
+    AS["AgentStartNode"]
+    CN["ChatNode<br/>Neuron's own"]
+    TN["WorkflowToolNode<br/>runs the tool's workflow, settles the batch"]
+    AE(("AgentEndNode"))
+
+    AS -- "AIInferenceEvent" --> CN
+    CN -- "ToolCallEvent" --> TN
+    CN -- "AgentOutputEvent" --> AE
+    TN -- "AIInferenceEvent" --> CN
+  end
+
+  subgraph DC["draft_content workflow, one run per call"]
+    direction TB
+    DCN["DraftContentNode<br/>groups, assemble, store"]
+  end
+
+  subgraph DG["draft_group workflow xN, one run per field group"]
+    direction TB
+    DR(["Draft<br/>GroupDrafterNeuronAgent"])
+    VA["Validate<br/>closed group schema"]
+    RE["Retry<br/>throws after 5 attempts"]
+    DR -- "DraftedEvent" --> VA
+    VA -- "SchemaViolationEvent" --> RE
+    RE -- "DraftRequestEvent + violations" --> DR
+  end
+
+  DT[("drafts.session_{id}<br/>stored draft")]
+
+  subgraph SS["streaming"]
+    direction TB
+    AD["PatchedVercelAIAdapter"]
+    CH["SseChannel<br/>one per request"]
+    RS["SseResponse"]
+    AD -- "ProtocolEvent" --> CH
+    CH -- "SSE frames" --> RS
+  end
+
+  DP -- "chat(UserMessage, stream)" --> AS
+  TN == "events() per call" ==> DCN
+  DCN == "run() per group" ==> DR
+  VA == "valid: StopEvent, fields" ==> DCN
+  DCN -- "append(draft JSON)" --> DT
+  DCN -. "result: Draft N" .-> TN
+  ET -. "yield: agent chunks, data-draft-started, data-drafted-fields" .-> AD
+  RS -. "text/event-stream" .-> B
+
+  class DR agent
+  class DP,AS,CN,TN,DCN,VA,RE node
+  class B,AD,CH,RS stream
+  class DT,AE store
+  style ET stroke-width:3px
+  style DG stroke-width:3px
+```
 
 ## Development
 
@@ -231,9 +301,27 @@ ddev phpcs
 ddev phpcbf    # Auto-fix violations
 ```
 
+### Logging provider requests
+
+Every request the module sends to the AI provider can be written to disk, to inspect a payload or hand it to the
+provider maintainer. The switch is in `.ddev/settings.ai.php`, off by default. Turn it on in the live copy,
+`web/sites/default/settings.ai.php`, and run `drush cr`:
+
+```php
+$settings['oe_ai_assistant_log_requests'] = TRUE;
+```
+
+Each request lands in its own file under `private://ai-calls`, named after the moment it was sent and the host it
+went to, for example `2026-10-09_12-03-56.530922_api.tech.ec.europa.eu.http`. A file holds the request line, the
+headers and the body, so it can be replayed as is. Credentials are written as `[redacted]`, and a JSON body is
+indented for reading, which makes it longer than the `Content-Length` header reports.
+
+While the setting is on, every outgoing HTTP request is logged, not only the provider ones. Turn it off once the
+payload is captured.
+
 ## Patches
 
-This module patches `drupal/ai_agents` and `drupal/ai` via `cweagans/composer-patches`. Each patch is declared
+This module patches `drupal/ai` via `cweagans/composer-patches`. Each patch is declared
 with an absolute URL pinned to a commit in this repository, so it is applied automatically on projects that
 enable patches from dependencies.
 

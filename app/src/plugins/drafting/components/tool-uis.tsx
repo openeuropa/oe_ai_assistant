@@ -9,22 +9,42 @@
  */
 
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
-import { makeAssistantToolUI } from "@assistant-ui/react";
-import { Check, Loader2, PenLine, Wrench, X } from "lucide-react";
+import { makeAssistantToolUI, useAuiState } from "@assistant-ui/react";
+import {
+  Check,
+  FileSearch,
+  History,
+  Info,
+  Loader2,
+  PenLine,
+  Save,
+  Wrench,
+  X,
+} from "lucide-react";
+import { type ReactNode, useMemo } from "react";
+import { Button } from "@/components/ui/button";
+import { useApprovalDecision } from "../approval-decision";
+import type { DraftRunStatus } from "../draft-result";
 import { parseDraftResult } from "../draft-result";
+import { draftName } from "../draft-version";
+import { readSaveState, type SaveArgs } from "../save-result";
 import { useSavedVersions } from "../saved-versions";
 import { useSessionDrafts } from "../session-drafts";
-import { setDraftingState } from "../store";
+import { setDraftingState, useDraftingSlice } from "../store";
+import { toolLabel } from "../tool-labels";
+import { useWaitingSaves } from "../waiting-saves";
 import { DraftCard } from "./draft-card";
 import { EventChip } from "./event-chip";
 
 /** Shared wrapper for tool call cards in the chat. */
-function ToolCallCard({
+export function ToolCallCard({
   icon: Icon,
   label,
   detail,
   status,
   onClick,
+  children,
+  className = "my-4",
 }: {
   icon: typeof PenLine;
   label: string;
@@ -32,13 +52,16 @@ function ToolCallCard({
   status: { type: string };
   /** When set, the card becomes a button that runs this on click. */
   onClick?: () => void;
+  /** Extra content under the detail line, such as a link. */
+  children?: ReactNode;
+  /** Outer spacing, for a card that stands outside the transcript. */
+  className?: string;
 }) {
   const isRunning = status.type === "running";
   const isError = status.type === "incomplete" || status.type === "error";
   const isDone = status.type === "complete";
 
-  const base =
-    "my-4 flex w-full items-start gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-left";
+  const base = `${className} flex w-full items-start gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-left`;
   const interactive = onClick
     ? " cursor-pointer transition-colors hover:border-gray-300 hover:bg-gray-50"
     : "";
@@ -61,6 +84,7 @@ function ToolCallCard({
           <span className="text-sm font-medium text-gray-700">{label}</span>
         </div>
         {detail && <p className="mt-0.5 text-xs text-gray-400">{detail}</p>}
+        {children}
       </div>
     </>
   );
@@ -76,70 +100,203 @@ function ToolCallCard({
   return <div className={base}>{body}</div>;
 }
 
-/** UI for the draft_content tool call. */
-export const DraftContentToolUI = makeAssistantToolUI<
-  { fields: Record<string, unknown> },
-  Record<string, unknown>
->({
-  toolName: "draft_content",
-  render: ({ args, result, status }) => {
-    // Saved state and creation time come from the thread index, so the
-    // card stays in step with the preview header and the rail.
-    const sessionDrafts = useSessionDrafts();
-    const savedVersions = useSavedVersions();
+/**
+ * What a run's own status means to the tool call card.
+ *
+ * assistant-ui settles the call as complete whatever the run reported: a
+ * failure travels inside the result rather than as a tool error. So the card
+ * reads the status of the run instead of the status of the call.
+ */
+const TOOL_STATUS = {
+  running: "running",
+  drafted: "complete",
+  failed: "incomplete",
+} as const satisfies Record<DraftRunStatus, string>;
 
-    // While running or on error, show the generic tool card with status.
-    if (status.type !== "complete") {
-      const fieldCount = Object.keys(args?.fields ?? {}).length;
-      return (
-        <ToolCallCard
-          icon={PenLine}
-          label="Drafting content"
-          detail={
-            fieldCount > 0
-              ? `${fieldCount} field${fieldCount > 1 ? "s" : ""}`
-              : undefined
-          }
-          status={status}
-        />
-      );
-    }
+/**
+ * Builds the card renderer for one of the tools that write a draft.
+ *
+ * Both tools store the same record shape and draw the same DraftCard, so
+ * one renderer is registered under each tool's own name.
+ */
+function makeDraftToolUI(
+  toolName: "drafting_draft_content" | "drafting_amend_draft",
+) {
+  return makeAssistantToolUI<Record<string, never>, Record<string, unknown>>({
+    toolName,
+    render: DraftToolRender,
+  });
+}
 
-    // On completion, parse the result (versioned object on the live path,
-    // or fall back to args.fields when result is empty on a rehydrated trace).
-    // This choice only picks the data source; success itself is signalled by
-    // the complete status checked above.
-    const raw =
-      result && Object.keys(result).length > 0 ? result : (args?.fields ?? {});
-    const parsed = parseDraftResult(raw);
-    const fields = parsed.fields;
+/** Renders the drafting_draft_content and drafting_amend_draft results. */
+function DraftToolRender({
+  result,
+  status,
+  toolCallId,
+  toolName,
+}: ToolCallMessagePartProps<Record<string, never>, Record<string, unknown>>) {
+  // Saved state and creation time come from the thread index, so the
+  // card stays in step with the preview header and the rail.
+  const sessionDrafts = useSessionDrafts();
+  const savedVersions = useSavedVersions();
+  // The run streams its progress under the id of the call that asked for
+  // the draft. A reload reports no run, and the result then carries the
+  // record the backend joins onto it.
+  const run = useDraftingSlice().runs[toolCallId];
+  const parsed = parseDraftResult(result);
 
-    // A completed call that yielded no fields has nothing to open, so show
-    // the plain status card instead of an openable draft card.
-    if (Object.keys(fields).length === 0) {
-      return (
-        <ToolCallCard icon={PenLine} label="Drafting content" status={status} />
-      );
-    }
+  const version = run?.version ?? parsed.version;
+  const runStatus = run?.status ?? parsed.status;
+  const groups = run?.groups ?? parsed.groups;
+  const context = run?.context ?? parsed.context;
+  const error = run?.error ?? (parsed.error === "" ? undefined : parsed.error);
 
-    return (
+  // The fields never travel with the call's own result, so they come from
+  // the drafts index, which merges the live stream with the thread.
+  const draft =
+    version === null
+      ? undefined
+      : sessionDrafts.find((entry) => entry.version === version);
+
+  const card = (
+    <ToolCallCard
+      icon={PenLine}
+      label={toolLabel(toolName)}
+      // A run with no version draws no draft card, and the card is where
+      // a failure names its reason. The editor would read a failed call
+      // and no reason for it. So the detail line carries the error.
+      detail={version === null ? error : undefined}
+      // A failed run still answers its call, so the call itself reads as
+      // complete. A card that took the status of the call would show the
+      // editor a draft that landed. So the status comes from the run, and
+      // only a call with no run of its own keeps its status.
+      status={
+        version === null && runStatus !== "failed"
+          ? status
+          : { type: TOOL_STATUS[runStatus] }
+      }
+    />
+  );
+
+  // Until the run names its version there is nothing to draw a card from,
+  // so the call shows as the plain tool card it is.
+  if (version === null) {
+    return card;
+  }
+
+  return (
+    <>
+      {card}
       <DraftCard
-        version={parsed.version}
-        context={parsed.context}
-        fields={fields}
-        isSaved={parsed.version !== null && savedVersions.has(parsed.version)}
-        createdAt={
-          sessionDrafts.find((draft) => draft.version === parsed.version)
-            ?.createdAt ?? null
-        }
+        version={version}
+        context={context}
+        groups={groups}
+        status={runStatus}
+        error={error}
+        isSaved={savedVersions.has(version)}
+        createdAt={draft?.createdAt ?? null}
         onOpen={() =>
           // Show this draft in the pane, expanding it if collapsed.
           setDraftingState({
-            draftedFields: fields,
-            activeDraftVersion: parsed.version,
+            draftedFields: draft?.fields ?? {},
+            activeDraftVersion: version,
             isArtifactCollapsed: false,
           })
         }
+      />
+    </>
+  );
+}
+
+/** UI for the drafting_draft_content tool call. */
+export const DraftContentToolUI = makeDraftToolUI("drafting_draft_content");
+
+/** UI for the drafting_amend_draft tool call. */
+export const AmendDraftToolUI = makeDraftToolUI("drafting_amend_draft");
+
+/** UI for the drafting_save_draft tool call. */
+export const SaveDraftToolUI = makeAssistantToolUI<SaveArgs, unknown>({
+  toolName: "drafting_save_draft",
+  render: ({ args, result, status, toolName, toolCallId }) => {
+    const label = toolLabel(toolName);
+    const decide = useApprovalDecision();
+    const waiting = useWaitingSaves();
+    // A decision runs as a turn of its own, and a second one started while
+    // it streams would abort it.
+    const isRunning = useAuiState((s) => s.thread.isRunning);
+    const saved = readSaveState(args, result, status.type === "running");
+
+    if (saved.status === "running") {
+      return <ToolCallCard icon={Save} label={label} status={status} />;
+    }
+
+    if (saved.status === "waiting") {
+      // The decision turn previews the call again before answering it, so
+      // the part that asked keeps no result of its own. Reading the whole
+      // thread is what retires this card once any part answers the call.
+      if (!waiting.some((save) => save.callId === toolCallId)) {
+        return null;
+      }
+
+      return (
+        <ToolCallCard
+          icon={Save}
+          label={label}
+          detail={`Save ${draftName(saved.version)} as a new unpublished revision?`}
+          status={{ type: "requires-action" }}
+        >
+          <div className="mt-2 flex gap-2">
+            <Button
+              size="sm"
+              className="cursor-pointer"
+              disabled={isRunning}
+              onClick={() => decide(toolCallId, "approve")}
+            >
+              Save
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="cursor-pointer"
+              disabled={isRunning}
+              onClick={() => decide(toolCallId, "reject")}
+            >
+              Cancel
+            </Button>
+          </div>
+        </ToolCallCard>
+      );
+    }
+
+    if (saved.status === "saved") {
+      return (
+        <ToolCallCard
+          icon={Save}
+          label={label}
+          detail={`Saved ${draftName(saved.version)} as an unpublished revision`}
+          status={{ type: "complete" }}
+        >
+          <a
+            href={saved.previewUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1 inline-block text-xs text-blue-600 hover:underline"
+          >
+            Open preview
+          </a>
+        </ToolCallCard>
+      );
+    }
+    return (
+      <ToolCallCard
+        icon={Save}
+        label={label}
+        detail={
+          saved.status === "not_saved"
+            ? `Not saved: ${saved.error}`
+            : "Cancelled"
+        }
+        status={{ type: "incomplete" }}
       />
     );
   },
@@ -148,9 +305,9 @@ export const DraftContentToolUI = makeAssistantToolUI<
 /**
  * UI for the editorial_event tool call.
  *
- * Editorial events are injected into the transcript by the history adapter
- * so they appear at their chronological position in the thread. This renderer
- * converts the tool-call part into a compact, centered EventChip.
+ * DraftingChat splices one of these into the live thread when a draft
+ * save lands or fails. This renderer converts the tool-call part into a
+ * compact, centered EventChip.
  */
 export const EditorialEventToolUI = makeAssistantToolUI<
   { eventType: string; summary: string; at?: string },
@@ -162,18 +319,130 @@ export const EditorialEventToolUI = makeAssistantToolUI<
   ),
 });
 
+/** Parses a JSON string, or returns undefined when it is not valid JSON. */
+function safeJsonParse(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Decodes a tool's JSON result into a plain object, whatever shape it
+ * arrives in.
+ *
+ * A live call carries the JSON string the tool returned verbatim; a
+ * rehydrated one, after a page reload, carries the same payload already
+ * decoded into a plain object. Both shapes are accepted here.
+ */
+function parseToolResult(result: unknown): Record<string, unknown> | undefined {
+  const parsed = typeof result === "string" ? safeJsonParse(result) : result;
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return undefined;
+  }
+  return parsed as Record<string, unknown>;
+}
+
+/**
+ * Whether a tool's result signals failure.
+ *
+ * assistant-ui always settles the call as complete, so the card has to look
+ * inside the result itself. A result can carry a failure three ways: our own
+ * tools report it in-band as `{error: "..."}`; an input validation failure
+ * that never reaches the tool arrives live as plain, non-JSON error text,
+ * and after a reload as the decoded `{is_error: true, blocks: [...]}`
+ * shape.
+ */
+function resultIsError(
+  result: unknown,
+  parsed: Record<string, unknown> | undefined,
+): boolean {
+  if (parsed !== undefined) {
+    return (
+      parsed.is_error === true ||
+      (typeof parsed.error === "string" && parsed.error !== "")
+    );
+  }
+  // Our own tools only ever succeed with a JSON object string, so a result
+  // that is a non-empty string but did not parse as one is Neuron's own
+  // validation failure text.
+  return typeof result === "string" && result !== "";
+}
+
+/** Reads the document's title off its parsed result. */
+function titleOf(
+  parsed: Record<string, unknown> | undefined,
+): string | undefined {
+  const title = parsed?.title;
+  return typeof title === "string" && title !== "" ? title : undefined;
+}
+
+/**
+ * Builds a tool UI for a tool whose card needs nothing beyond the shared
+ * icon/label/status shape, optionally with a detail line read off the
+ * result.
+ *
+ * The result is parsed once per result value (memoised, not per render), and
+ * an in-band error in the result downgrades the card to the error status
+ * even though the call itself settled as complete.
+ */
+function makeSimpleToolUI<TArgs, TResult>(
+  toolName: string,
+  icon: typeof PenLine,
+  detail?: (parsed: Record<string, unknown> | undefined) => string | undefined,
+) {
+  return makeAssistantToolUI<TArgs, TResult>({
+    toolName,
+    render: ({ result, status }) => {
+      const parsed = useMemo(() => parseToolResult(result), [result]);
+      return (
+        <ToolCallCard
+          icon={icon}
+          label={toolLabel(toolName)}
+          detail={detail?.(parsed)}
+          status={
+            resultIsError(result, parsed) ? { type: "incomplete" } : status
+          }
+        />
+      );
+    },
+  });
+}
+
+/** UI for the context_get_editorial_context tool call. */
+export const GetEditorialContextToolUI = makeSimpleToolUI<
+  Record<string, never>,
+  unknown
+>("context_get_editorial_context", Info);
+
+/** UI for the context_read_document tool call. */
+export const ReadDocumentToolUI = makeSimpleToolUI<
+  { document?: string },
+  unknown
+>("context_read_document", FileSearch, titleOf);
+
+/** UI for the context_get_session_activity tool call. */
+export const GetSessionActivityToolUI = makeSimpleToolUI<
+  { question: string },
+  unknown
+>("context_get_session_activity", History);
+
 /**
  * Fallback renderer for any tool call not registered with makeAssistantToolUI.
  *
  * Receives ToolCallMessagePartProps from assistant-ui (toolName, args, result,
  * argsText, status, addResult, resume, type, toolCallId). Renders a generic
- * ToolCallCard with a Wrench icon and the tool name humanized for display.
+ * ToolCallCard with a Wrench icon and the label the host declares for it.
  */
 export function ToolFallbackCard({
   toolName,
   status,
 }: ToolCallMessagePartProps) {
-  // Convert snake_case tool name to a readable label (underscores to spaces).
-  const label = toolName.replace(/_/g, " ");
-  return <ToolCallCard icon={Wrench} label={label} status={status} />;
+  // The props name the tool and carry no label, so a card built from the
+  // name alone would show the editor drafting_get_history. The host
+  // declares a label for every tool, and this card reads it.
+  return (
+    <ToolCallCard icon={Wrench} label={toolLabel(toolName)} status={status} />
+  );
 }

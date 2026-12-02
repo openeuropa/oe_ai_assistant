@@ -3,10 +3,10 @@
  *
  * Sends requests to our RPC-style wrapper endpoint which
  * delegates to the AG-UI controller internally. The chat response
- * is an SSE stream of AG-UI protocol events; reset returns JSON.
- * Every request is scoped to the current editorial session, read
- * from the app config. The session transcript (get-messages) lives
- * in the shared `@/api/session-messages` module.
+ * is an SSE stream of AG-UI protocol events. Every request is
+ * scoped to the current editorial session, read from the app
+ * config. The session transcript (get-messages) lives in the
+ * shared `@/api/session-messages` module.
  */
 
 import { apiFetch } from "@/api/csrf-token";
@@ -14,8 +14,6 @@ import type { components } from "@/api/schema";
 import { getConfig } from "@/config";
 import type {
   DraftingChatRequest,
-  DraftingSaveRequest,
-  DraftingSaveResponse,
   DraftingSetTemplateRequest,
   DraftingSetTemplateResponse,
   DraftingSetToneRequest,
@@ -54,21 +52,6 @@ export async function postDraftingChat(
   return response;
 }
 
-/** Resets the conversation for the current session. */
-export async function resetDrafting(): Promise<void> {
-  const response = await apiFetch(
-    `${getConfig().apiBaseUrl}/plugins/drafting/reset`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: getConfig().sessionId }),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`Drafting reset error: ${response.status}`);
-  }
-}
-
 /** Sets the selected tone for drafting on the current session. */
 export async function setDraftingTone(
   request: DraftingSetToneRequest,
@@ -86,29 +69,6 @@ export async function setDraftingTone(
     throw new Error(`Drafting set-tone error: ${response.status}`);
   }
   return (await response.json()) as DraftingSetToneResponse;
-}
-
-/**
- * Saves one of the current session's draft versions as an unpublished
- * node. The backend resolves the drafted fields from its own draft
- * history, so the request only names the version.
- */
-export async function saveDraftRevision(
-  request: DraftingSaveRequest,
-): Promise<DraftingSaveResponse> {
-  const response = await apiFetch(
-    `${getConfig().apiBaseUrl}/plugins/drafting/save`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      // Scope the save to the current editorial session.
-      body: JSON.stringify({ ...request, sessionId: getConfig().sessionId }),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`Drafting save error: ${response.status}`);
-  }
-  return (await response.json()) as DraftingSaveResponse;
 }
 
 /** Sets the selected drafting template on the current session. */

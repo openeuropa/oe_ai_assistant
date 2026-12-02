@@ -23,10 +23,9 @@ describe("toThreadMessages", () => {
     ]);
   });
 
-  it("maps a draft_content tool call with a versioned result to args.fields from parsed shape", () => {
-    // Versioned result shape: the parser extracts fields from result.fields.
+  it("maps a drafting_draft_content tool call to a part carrying its raw result", () => {
     const fields = { title: [{ value: "Test Title" }] };
-    const versionedResult = { version: 1, context: null, fields };
+    const versionedResult = { version: "1.0", context: null, fields };
     const input: SessionMessage[] = [
       {
         role: "assistant",
@@ -34,7 +33,7 @@ describe("toThreadMessages", () => {
         toolCalls: [
           {
             type: "function",
-            function: { name: "draft_content", arguments: "{}" },
+            function: { name: "drafting_draft_content", arguments: "{}" },
             result: versionedResult,
           },
         ],
@@ -48,70 +47,44 @@ describe("toThreadMessages", () => {
     if (!message) throw new Error("expected a message");
     const part = (message.content as AnyPart[])[0];
     expect(part.type).toBe("tool-call");
-    expect(part.toolName).toBe("draft_content");
-    // args.fields comes from the parsed shape, not the raw result object.
-    expect(part.args).toEqual({ fields });
+    expect(part.toolName).toBe("drafting_draft_content");
+    expect(part.args).toEqual({});
     // result carries the raw value so ToolUI can parse it independently.
     expect(part.result).toEqual(versionedResult);
   });
 
-  it("maps a draft_content tool call with a legacy flat result to args.fields", () => {
-    // Legacy shape: a flat object without a numeric version; used as-is.
-    const fields = { title: [{ value: "Legacy Title" }] };
+  it("keeps a part for every drafting call of a reply", () => {
+    // Two parts that share a call id draw one card, and one of the two
+    // drafts then reaches the editor with no card. So every drafting call
+    // of a reply takes a part under its own id.
     const input: SessionMessage[] = [
       {
         role: "assistant",
-        content: "",
+        content: "Here are your drafts.",
         toolCalls: [
           {
             type: "function",
-            function: { name: "draft_content", arguments: "{}" },
-            result: fields,
+            function: { name: "drafting_draft_content", arguments: "{}" },
+            result: { version: "4.0", context: null, fields: {} },
+          },
+          {
+            type: "function",
+            function: { name: "drafting_draft_content", arguments: "{}" },
+            result: { version: "5.0", context: null, fields: {} },
           },
         ],
       },
     ];
 
-    const result = toThreadMessages(input);
-
-    expect(result).toHaveLength(1);
-    const [message] = result;
+    const [message] = toThreadMessages(input);
     if (!message) throw new Error("expected a message");
-    const part = (message.content as AnyPart[])[0];
-    expect(part.type).toBe("tool-call");
-    expect(part.toolName).toBe("draft_content");
-    // Legacy: parseDraftResult returns fields = the flat object itself.
-    expect(part.args).toEqual({ fields });
-    expect(part.result).toEqual(fields);
-  });
+    const parts = message.content as AnyPart[];
 
-  it("maps an event item to an editorial_event tool-call part", () => {
-    const input: SessionMessage[] = [
-      {
-        role: "event",
-        type: "tone",
-        summary: "Tone set to Formal.",
-        at: "2026-08-12T10:00:00Z",
-      },
-    ];
-
-    const result = toThreadMessages(input);
-
-    expect(result).toHaveLength(1);
-    const [message] = result;
-    if (!message) throw new Error("expected a message");
-    // Events are surfaced as assistant messages so they appear in the thread.
-    expect(message.role).toBe("assistant");
-    const part = (message.content as AnyPart[])[0];
-    expect(part.type).toBe("tool-call");
-    expect(part.toolCallId).toBe("event-0");
-    expect(part.toolName).toBe("editorial_event");
-    expect(part.args).toEqual({
-      eventType: "tone",
-      summary: "Tone set to Formal.",
-      at: "2026-08-12T10:00:00Z",
-    });
-    expect(part.result).toEqual({});
+    expect(parts).toHaveLength(3);
+    expect(parts[0].type).toBe("text");
+    expect(parts[1].toolName).toBe("drafting_draft_content");
+    expect(parts[2].toolName).toBe("drafting_draft_content");
+    expect(parts[1].toolCallId).not.toBe(parts[2].toolCallId);
   });
 
   it("maps a get_draft_history tool call to a tool-call part with parsed args", () => {
@@ -171,16 +144,7 @@ describe("toThreadMessages", () => {
     expect(part.result).toEqual({});
   });
 
-  it("carries the saved version on save event parts", () => {
-    const [message] = toThreadMessages([
-      { role: "event", type: "save", summary: "Draft 2 saved", version: 2 },
-    ]);
-    if (!message) throw new Error("expected a message");
-    const part = (message.content as AnyPart[])[0];
-    expect(part.args).toMatchObject({ eventType: "save", version: 2 });
-  });
-
-  it("drops items that have no content, no tool calls, and are not events", () => {
+  it("drops items that have no content and no tool calls", () => {
     // An assistant item with empty content and no tool calls produces nothing.
     const input: SessionMessage[] = [
       {
@@ -207,5 +171,30 @@ describe("toThreadMessages", () => {
     expect((message as AnyPart).metadata).toEqual({
       custom: { userName: "Maria Rossi", userId: "2" },
     });
+  });
+});
+
+describe("a save that waits for the editor", () => {
+  it("hydrates with its call id, its mark, and no result", () => {
+    const [message] = toThreadMessages([
+      {
+        role: "assistant",
+        toolCalls: [
+          {
+            callId: "call_save",
+            function: {
+              name: "drafting_save_draft",
+              arguments: '{"version":"2.0"}',
+            },
+            awaitingDecision: true,
+          },
+        ],
+      },
+    ]);
+
+    const part = (message?.content as unknown as Record<string, unknown>[])[0];
+    expect(part?.["toolCallId"]).toBe("call_save");
+    expect(part?.["args"]).toEqual({ version: "2.0", awaitingDecision: true });
+    expect(part).not.toHaveProperty("result");
   });
 });

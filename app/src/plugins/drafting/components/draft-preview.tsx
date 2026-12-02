@@ -1,11 +1,11 @@
 /**
  * Draft preview pane with Live preview and Data tabs.
  *
- * Alternative pane body to the plain ContentTable: the header shows
- * the draft title, a Live preview / Data tab switcher, and the Save
- * button. The Live preview tab renders the draft as a full page in an
- * iframe whose URL comes from the plugin config template; the Data
- * tab reuses the raw field table. A viewport toolbar lets editors
+ * This is what the artifact pane shows for the open draft. The header
+ * shows the draft title, a Live preview / Data tab switcher, and the
+ * Save button. The Live preview tab renders the draft as a full page
+ * in an iframe whose URL comes from the plugin config template; the
+ * Data tab reuses the raw field table. A viewport toolbar lets editors
  * check the draft at mobile, tablet and desktop widths, a reload
  * button returns the frame to the draft page after a stray click on
  * a link inside it, and a fullscreen toggle expands the whole pane
@@ -34,10 +34,11 @@ import {
   useState,
 } from "react";
 import { getConfig } from "@/config";
+import { displayDraftVersion } from "../draft-version";
 import { formatDraftDate } from "../format-draft-date";
 import { buildPreviewUrl } from "../preview-url";
 import type { DraftingPluginConfig } from "../types";
-import { ContentTableBody, SaveConfirmDialog } from "./content-table";
+import { ContentTableBody } from "./content-table";
 
 /** The two views the pane can show. */
 type PreviewTab = "live" | "data";
@@ -59,15 +60,17 @@ interface DraftPreviewProps {
   /** Editorial session the previewed draft belongs to. */
   sessionId: string;
   /** Draft version to preview, as shown in the version rail. */
-  versionId: number;
+  versionId: string;
   /** When the draft was generated; null when unknown. */
   createdAt: Date | null;
   /** Whether this version has already been saved as a revision. */
   isSaved: boolean;
   /** Tab shown on mount. Defaults to the live preview. */
   defaultTab?: PreviewTab;
-  /** Invoked after the user confirms the save dialog. */
+  /** Invoked when the editor presses Save. */
   onSave: () => void;
+  /** Blocks Save while a reply streams or a save waits for confirmation. */
+  isSaveDisabled?: boolean;
 }
 
 /** A single tab button in the header switcher. */
@@ -246,6 +249,7 @@ export function DraftPreview({
   isSaved,
   defaultTab = "live",
   onSave,
+  isSaveDisabled = false,
 }: DraftPreviewProps) {
   // The URL template comes from the host-provided plugin config.
   const draftingConfig = (getConfig().pluginConfig.drafting ??
@@ -269,7 +273,6 @@ export function DraftPreview({
   // Bumped by the reload button to remount the frame at the original
   // preview URL, undoing any navigation from links clicked inside it.
   const [reloadCount, setReloadCount] = useState(0);
-  const [showConfirm, setShowConfirm] = useState(false);
 
   return (
     <div
@@ -299,7 +302,7 @@ export function DraftPreview({
             />
           )}
           <h2 className="text-base font-semibold whitespace-nowrap text-gray-900">
-            Draft {versionId}
+            Draft {displayDraftVersion(versionId)}
           </h2>
           {createdAt && (
             <span className="truncate text-xs text-gray-500">
@@ -367,8 +370,8 @@ export function DraftPreview({
           {/* A saved version cannot be saved twice. */}
           <button
             type="button"
-            onClick={() => setShowConfirm(true)}
-            disabled={isSaved}
+            onClick={onSave}
+            disabled={isSaved || isSaveDisabled}
             className="flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-blue-600 px-3 text-xs font-medium whitespace-nowrap text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-500"
           >
             <Save size={12} />
@@ -390,16 +393,6 @@ export function DraftPreview({
       )}
 
       {activeTab === "data" && <ContentTableBody />}
-
-      {showConfirm && (
-        <SaveConfirmDialog
-          onConfirm={() => {
-            setShowConfirm(false);
-            onSave();
-          }}
-          onCancel={() => setShowConfirm(false)}
-        />
-      )}
     </div>
   );
 }

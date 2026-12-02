@@ -13,19 +13,10 @@ view_update own sessions:
 administer ai_drafting_template:
   title: 'Administer ai drafting template'
 
-administer ai conversation messages:
-  title: 'Administer AI conversation messages'
-  description: 'View, create, edit, and delete any AI conversation message.'
+access ai editorial session neuron history:
+  title: 'Access the Neuron conversation history of an AI editorial session'
+  description: 'View the Neuron-backed conversation history tab of an AI editorial session.'
 
-access ai conversation message overview:
-  title: 'Access the AI conversation message overview'
-  description: 'View the list of AI conversation messages.'
-
-create ai conversation message:
-  title: 'Create AI conversation messages'
-
-edit ai conversation message:
-  title: 'Edit AI conversation messages'
-
-delete ai conversation message:
-  title: 'Delete AI conversation messages'
+access ai editorial session activity:
+  title: 'Access the activity of an AI editorial session'
+  description: 'View the record of what happened in an AI editorial session.'

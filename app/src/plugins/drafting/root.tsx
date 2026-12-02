@@ -3,31 +3,34 @@
  *
  * Split-panel layout: chat on the left, content artifact on the right.
  * DraftingChat owns the assistant-ui runtime, the tone/template/documents
- * hooks, and the tab construction. After a successful save it splices a
- * local event chip into the thread state via appendEventToThread so the
- * chip appears instantly without any remount or refetch.
+ * hooks, and the tab construction. The pane's Save button sends the chat
+ * message "Save draft {n}." and the editor confirms the resulting save call
+ * in a dialog.
  *
  * DraftingRoot is a thin shell that renders DraftingChat.
  */
 
-import { AssistantRuntimeProvider } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, useAuiState } from "@assistant-ui/react";
 import { FileText, LayoutTemplate, Loader2, Megaphone } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
 import { CardSelectPane } from "@/components/ui/card-select-pane";
 import type { PaneTabItem } from "@/components/ui/pane-tabs";
 import { getConfig } from "@/config";
-import { useAppStore } from "@/store";
-import { saveDraftRevision } from "./api/drafting-api";
+import { ApprovalDecisionProvider, type Decision } from "./approval-decision";
 import { ArtifactPane } from "./components/artifact-pane";
-import { ContentTable } from "./components/content-table";
 import { DocumentsPanel } from "./components/documents-panel";
 import { DraftPreview } from "./components/draft-preview";
 import { DraftRail } from "./components/draft-rail";
 import { DraftingThread } from "./components/drafting-thread";
-import { PlanSteps } from "./components/plan-steps";
+import { PaneBusyOverlay } from "./components/pane-busy-overlay";
 import {
+  AmendDraftToolUI,
   DraftContentToolUI,
   EditorialEventToolUI,
+  GetEditorialContextToolUI,
+  GetSessionActivityToolUI,
+  ReadDocumentToolUI,
+  SaveDraftToolUI,
 } from "./components/tool-uis";
 import { useDraftingDocuments } from "./hooks/use-drafting-documents";
 import { useDraftingRuntime } from "./hooks/use-drafting-runtime";
@@ -37,8 +40,8 @@ import { useReportPendingWork } from "./hooks/use-report-pending-work";
 import { useReportParticipants } from "./participants";
 import { useSavedVersions } from "./saved-versions";
 import { useSessionDrafts } from "./session-drafts";
-import { getDraftingState, useDraftingSlice } from "./store";
-import { appendEventToThread } from "./thread-events";
+import { useDraftingSlice } from "./store";
+import { useWaitingSaves } from "./waiting-saves";
 
 /** Bridges the runtime's pending state into the shell store. */
 function PendingWorkReporter() {
@@ -68,18 +71,20 @@ function SessionArtifactPane({ children }: { children: ReactNode }) {
 
 /**
  * Preview pane for a versioned draft, stamped with its creation time.
- * Reads the thread for the timestamp, so it must render inside the
- * AssistantRuntimeProvider.
+ * Save stays disabled while a reply streams or a save waits for the editor.
+ * Reads the thread, so it must render inside the AssistantRuntimeProvider.
  */
 function VersionedDraftPreview({
   version,
   onSave,
 }: {
-  version: number;
+  version: string;
   onSave: () => void;
 }) {
   const sessionDrafts = useSessionDrafts();
   const savedVersions = useSavedVersions();
+  const waitingSaves = useWaitingSaves();
+  const isRunning = useAuiState((s) => s.thread.isRunning);
   const activeDraft = sessionDrafts.find((draft) => draft.version === version);
   return (
     <DraftPreview
@@ -88,6 +93,7 @@ function VersionedDraftPreview({
       createdAt={activeDraft?.createdAt ?? null}
       isSaved={savedVersions.has(version)}
       onSave={onSave}
+      isSaveDisabled={isRunning || waitingSaves.length > 0}
     />
   );
 }
@@ -96,92 +102,63 @@ function VersionedDraftPreview({
  * Inner component that owns the assistant-ui runtime and all runtime-dependent
  * state, including tone/template/documents hooks and composer tab construction.
  *
- * Save handlers capture labels before calling submitValues() and splice a
- * local event chip (or error chip on failure) directly into the thread via
- * export/import. This avoids any remount or network refetch after a save.
+ * The pane's Save button appends "Save draft {n}." to the thread, which makes
+ * the agent call the save tool. The call waits for the editor's decision in
+ * the approval dialog.
  */
 function DraftingChat() {
-  const { draftedFields, plan, activeDraftVersion } = useDraftingSlice();
-  const setPendingWork = useAppStore((s) => s.setPendingWork);
+  const { draftedFields, runs, activeCallIds, activeDraftVersion } =
+    useDraftingSlice();
   const runtime = useDraftingRuntime();
   const tone = useDraftingTone();
   const documents = useDraftingDocuments();
   const template = useDraftingTemplate();
+  // The pane only exists once there is a draft to show; before that the chat
+  // takes the full workspace width.
   const hasFields = Object.keys(draftedFields).length > 0;
-  // The pane only exists once there is an artifact to show; before that
-  // the chat takes the full workspace width.
-  const hasArtifact = hasFields || plan.length > 0;
-
-  /**
-   * Splices a local event chip (or error chip) into the thread.
-   *
-   * Memoised on runtime so the identity is stable across re-renders that do
-   * not change the runtime reference.
-   */
-  const appendEvent = useCallback(
-    (eventType: string, summary: string, version?: number) =>
-      appendEventToThread(runtime.thread, { eventType, summary, version }),
-    [runtime],
+  const isDrafting = activeCallIds.some(
+    (callId) => runs[callId]?.status === "running",
   );
 
   /**
-   * Saves the draft version open in the artifact pane via the save
-   * endpoint. The backend resolves the fields for that version from its
-   * own draft history, so saving an older version saves exactly what
-   * the pane shows. The in-flight request reports pending work so the
-   * exit guard blocks navigation, and the outcome lands in the thread
-   * as a local event chip (the backend records the matching durable
-   * event row).
+   * Answers one waiting save as a turn of its own.
+   *
+   * Recording the call id in decidedSaves is what retires the card that
+   * asked, while the answer is still on its way. See waiting-saves.ts.
    */
-  const handleSave = useCallback(async () => {
-    const version = getDraftingState().activeDraftVersion;
-    if (version === null) {
-      // Legacy unversioned drafts cannot be addressed by the contract.
-      appendEvent("error", "This draft has no version and cannot be saved");
-      return;
-    }
-    setPendingWork("drafting:save", true);
-    try {
-      await saveDraftRevision({ version });
-    } catch {
-      appendEvent("error", `Draft ${version} could not be saved`);
-      return;
-    } finally {
-      setPendingWork("drafting:save", false);
-    }
-    appendEvent(
-      "save",
-      `Draft ${version} saved as unpublished revision`,
-      version,
-    );
-  }, [appendEvent, setPendingWork]);
+  const decide = useCallback(
+    (callId: string, decision: Decision) => {
+      const { messages } = runtime.thread.getState();
+      // The runtime's onError already reports a failed run; the rejection
+      // carries nothing more.
+      Promise.resolve(
+        runtime.thread.startRun({
+          parentId: messages[messages.length - 1]?.id ?? null,
+          runConfig: { custom: { approval: { callId, decision } } },
+        }),
+      ).catch(() => {});
+    },
+    [runtime],
+  );
 
   /** Determine what the artifact pane shows. */
   function renderArtifact() {
-    if (hasFields) {
-      // Versioned drafts get the tabbed live preview pane; legacy
-      // unversioned drafts cannot be addressed by the preview
-      // endpoint and keep the plain data table.
-      if (activeDraftVersion !== null) {
-        return (
-          <VersionedDraftPreview
-            version={activeDraftVersion}
-            onSave={handleSave}
-          />
-        );
-      }
-      return <ContentTable onSave={handleSave} />;
+    if (activeDraftVersion === null) {
+      return null;
     }
     return (
-      <div className="flex min-h-0 flex-1 flex-col p-4">
-        <PlanSteps steps={plan} />
-      </div>
+      <VersionedDraftPreview
+        version={activeDraftVersion}
+        onSave={() =>
+          runtime.thread.append(`Save draft ${activeDraftVersion}.`)
+        }
+      />
     );
   }
 
   // Editorial context panels, shown as pill buttons under the composer.
-  // Each opens a centered modal; the save handler appends a local event
-  // chip to the thread on success or an error chip on failure.
+  // Each opens a centered modal. A panel that saves keeps its own pane
+  // open on a failure, and reports the failure in it.
   const tabs: PaneTabItem[] = [];
 
   if (tone.enabled) {
@@ -199,24 +176,9 @@ function DraftingChat() {
           value={tone.value}
           onChange={tone.updateValue}
           onSave={async () => {
-            // Capture labels before saving so the summary matches the backend's.
-            const previous = tone.selectedLabel;
-            const next =
-              tone.options.find((option) => option.value === tone.value)
-                ?.label ?? tone.value;
-            try {
-              await tone.submitValues();
-            } catch (error) {
-              // The pane keeps its inline error; the chat records the failure.
-              appendEvent("error", "Tone change failed");
-              throw error;
-            }
-            appendEvent(
-              "tone",
-              previous
-                ? `Tone changed from ${previous} to ${next}`
-                : `Tone changed to ${next}`,
-            );
+            // submitValues() throws when the save fails. Nothing catches it,
+            // so close() never runs and the pane stays open.
+            await tone.submitValues();
             close();
           }}
           onCancel={() => {
@@ -285,18 +247,9 @@ function DraftingChat() {
           value={template.value}
           onChange={template.updateValue}
           onSave={async () => {
-            // Capture label before saving so the summary matches the backend's.
-            const next =
-              template.options.find((option) => option.value === template.value)
-                ?.label ?? template.value;
-            try {
-              await template.submitValues();
-            } catch (error) {
-              // The pane keeps its inline error; the chat records the failure.
-              appendEvent("error", "Template change failed");
-              throw error;
-            }
-            appendEvent("template", `Template changed to ${next}`);
+            // submitValues() throws when the save fails. Nothing catches it,
+            // so close() never runs and the pane stays open.
+            await template.submitValues();
             close();
           }}
           onCancel={() => {
@@ -305,6 +258,8 @@ function DraftingChat() {
             close();
           }}
           hasChanges={template.hasChanges}
+          isSaving={template.isSaving}
+          error={template.error}
         />
       ),
     });
@@ -312,33 +267,47 @@ function DraftingChat() {
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      {/* Register tool call renderers so they appear inline in chat. */}
-      <DraftContentToolUI />
-      <EditorialEventToolUI />
+      <ApprovalDecisionProvider value={decide}>
+        {/* Register tool call renderers so they appear inline in chat. */}
+        <DraftContentToolUI />
+        <AmendDraftToolUI />
+        <EditorialEventToolUI />
+        <SaveDraftToolUI />
+        <GetEditorialContextToolUI />
+        <ReadDocumentToolUI />
+        <GetSessionActivityToolUI />
 
-      {/* Feed the shell exit guard with this plugin's pending state.
+        {/* Feed the shell exit guard with this plugin's pending state.
           Panel saves report themselves via useCardSelection. */}
-      <PendingWorkReporter />
-      {/* Feed the session header with the chat participants. */}
-      <ParticipantsReporter />
+        <PendingWorkReporter />
+        {/* Feed the session header with the chat participants. */}
+        <ParticipantsReporter />
 
-      <div className="flex min-h-0 flex-1">
-        {/* Left panel: chat, always flexing into the width the pane
+        <div className="flex min-h-0 flex-1">
+          {/* Left panel: chat, always flexing into the width the pane
             leaves free; the thread centers its own content. The faint
             gray well makes the white composer and cards stand out. */}
-        <div className="flex min-h-0 flex-1 flex-col bg-gray-50">
-          <DraftingThread tabs={tabs} />
+          <div className="flex min-h-0 flex-1 flex-col bg-gray-50">
+            <DraftingThread tabs={tabs} />
+          </div>
+
+          {/* Middle panel appears once the session holds a draft. While the
+            run writes the next one the pane still holds the previous draft,
+            which the editor must not read as the current one, so the busy
+            surface covers it until the new draft lands. */}
+          {hasFields && (
+            <SessionArtifactPane>
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                {renderArtifact()}
+                {isDrafting && <PaneBusyOverlay />}
+              </div>
+            </SessionArtifactPane>
+          )}
+
+          {/* Right edge: the always-present draft rail driving the pane. */}
+          <DraftRail />
         </div>
-
-        {/* Middle panel appears once a plan or draft exists: plan steps
-            while generating, then the content table. */}
-        {hasArtifact && (
-          <SessionArtifactPane>{renderArtifact()}</SessionArtifactPane>
-        )}
-
-        {/* Right edge: the always-present draft rail driving the pane. */}
-        <DraftRail />
-      </div>
+      </ApprovalDecisionProvider>
     </AssistantRuntimeProvider>
   );
 }

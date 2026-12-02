@@ -18,6 +18,7 @@ import {
 
 import DOMPurify from "dompurify";
 import { Streamdown } from "streamdown";
+import { useWaitingSaves } from "../waiting-saves";
 import "streamdown/styles.css";
 import {
   AlertCircle,
@@ -28,7 +29,7 @@ import {
   SendHorizontal,
   X,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { PaneTabItem } from "@/components/ui/pane-tabs";
 import { avatarColorClass, UserAvatar } from "@/components/ui/user-avatar";
 import { getConfig } from "@/config";
@@ -138,9 +139,17 @@ function MessageError() {
   if (!status || status.type !== "incomplete" || status.reason !== "error") {
     return null;
   }
-  const errorText = (status as Record<string, unknown>).error as
-    | string
-    | undefined;
+  // The runtime stores whatever failed. A string arrives only when the
+  // stream reported the error. A transport failure leaves an Error, and a
+  // rejected request leaves the response body. React throws on an object
+  // child, so only a string reaches the markup.
+  const error = (status as Record<string, unknown>).error;
+  const errorText =
+    typeof error === "string"
+      ? error
+      : error instanceof Error
+        ? error.message
+        : undefined;
   return (
     <div className="mt-2 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2">
       <AlertCircle size={16} className="mt-0.5 shrink-0 text-red-500" />
@@ -151,10 +160,16 @@ function MessageError() {
   );
 }
 
+/** How long the copy-failed flag stays on the button before it clears. */
+const COPY_FAILED_FLAG_MS = 2000;
+
 /**
  * Renders streamed assistant text with Streamdown for incremental
- * markdown rendering. Text deltas arrive from the LLM stream at
- * the provider's natural pace.
+ * markdown rendering.
+ *
+ * Downloads stay off: this is never real source code worth saving as a
+ * file. Streamdown's own copy button swallows clipboard failures
+ * silently, so the click listener below flags them instead.
  */
 function AssistantText({
   text,
@@ -163,9 +178,77 @@ function AssistantText({
   text: string;
   status: { type: string };
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const clearTimers = new WeakMap<HTMLElement, number>();
+    // Only set on the first failure of a run, so a retry within the flag
+    // window restores Streamdown's own title rather than the failure text.
+    const originalTitles = new WeakMap<HTMLElement, string>();
+
+    const onClick = (event: MouseEvent) => {
+      const button = (event.target as HTMLElement).closest(
+        '[data-streamdown="code-block-copy-button"]',
+      );
+      if (!(button instanceof HTMLElement) || !navigator.clipboard) {
+        return;
+      }
+      const codeBody = button
+        .closest('[data-streamdown="code-block"]')
+        ?.querySelector('[data-streamdown="code-block-body"]');
+      // innerText, not textContent: each line renders as its own block-level
+      // span, and textContent ignores that layout, running every line
+      // together with no separator.
+      const code = codeBody instanceof HTMLElement ? codeBody.innerText : "";
+      if (!code) {
+        return;
+      }
+      navigator.clipboard.writeText(code).catch(() => {
+        const pending = clearTimers.get(button);
+        if (pending !== undefined) {
+          window.clearTimeout(pending);
+        } else {
+          originalTitles.set(button, button.title);
+        }
+        button.classList.add("streamdown-copy-failed");
+        button.title = "Copy failed: the browser refused clipboard access.";
+        clearTimers.set(
+          button,
+          window.setTimeout(() => {
+            button.classList.remove("streamdown-copy-failed");
+            // React won't restore a prop value it thinks is unchanged, so
+            // the button's accessible name is put back by hand.
+            const original = originalTitles.get(button);
+            if (original !== undefined) {
+              button.title = original;
+            }
+            originalTitles.delete(button);
+            clearTimers.delete(button);
+          }, COPY_FAILED_FLAG_MS),
+        );
+      });
+    };
+
+    container.addEventListener("click", onClick, true);
+    return () => container.removeEventListener("click", onClick, true);
+  }, []);
+
   return (
-    <div className="chat-markdown text-base prose max-w-none">
-      <Streamdown isAnimating={status.type === "running"}>{text}</Streamdown>
+    <div
+      ref={containerRef}
+      className="chat-markdown text-base prose max-w-none"
+    >
+      <Streamdown
+        isAnimating={status.type === "running"}
+        controls={{ code: { copy: true, download: false } }}
+      >
+        {text}
+      </Streamdown>
     </div>
   );
 }
@@ -234,9 +317,9 @@ function MessageFooter({ className = "" }: { className?: string }) {
 
 /**
  * Renders a single assistant message, or the typing indicator
- * when the message has no content yet (waiting for the LLM to
- * start streaming), so the user sees pulsating dots until real
- * content arrives.
+ * when the message has no content yet and its run is still going
+ * (waiting for the LLM to start streaming), so the user sees
+ * pulsating dots until real content arrives.
  *
  * Assistant responses sit directly on the chat surface with no
  * bubble; only user messages keep one. Event-only messages (all
@@ -246,6 +329,7 @@ function MessageFooter({ className = "" }: { className?: string }) {
 function AssistantMessage() {
   const content = useAuiState((s) => s.message?.content ?? []);
   const hasContent = content.length > 0;
+  const status = useAuiState((s) => s.message?.status);
 
   // Detect event-only messages: all parts are editorial_event tool-calls.
   // These are injected by the history adapter and carry no text parts.
@@ -265,14 +349,26 @@ function AssistantMessage() {
       ((part as { text?: string }).text ?? "").trim().length > 0,
   );
 
-  // Show pulsating dots while waiting for the first content
-  // part (text or tool call) to arrive from the backend.
+  // Show pulsating dots while the run is still waiting for the first
+  // content part (text or tool call). A message that finished without any
+  // content, such as the turn that ends at a save waiting for approval,
+  // renders nothing, or its error when the run failed.
   if (!hasContent) {
-    return (
-      <MessagePrimitive.Root className="mb-4">
-        <TypingIndicator />
-      </MessagePrimitive.Root>
-    );
+    if (status?.type === "running") {
+      return (
+        <MessagePrimitive.Root className="mb-4">
+          <TypingIndicator />
+        </MessagePrimitive.Root>
+      );
+    }
+    if (status?.type === "incomplete" && status.reason === "error") {
+      return (
+        <MessagePrimitive.Root className="mb-4">
+          <MessageError />
+        </MessagePrimitive.Root>
+      );
+    }
+    return null;
   }
 
   // Event-only messages render chips without the bubble wrapper so they
@@ -332,13 +428,20 @@ function ComposerAttachment() {
  * Chat composer arranged like the Claude web interface: a rounded box
  * with the text input on top and a bottom row holding the editorial
  * context pill buttons on the left and the send button on the right.
+ *
+ * Every control goes dead while a save waits. A message sent then starts
+ * a turn that drops the save, so the editor would lose the decision they
+ * were asked for by answering something else.
  */
 function Composer({
   tabs,
   defaultActiveTabId,
+  isLocked = false,
 }: {
   tabs: PaneTabItem[];
   defaultActiveTabId?: string;
+  /** A save waits for a decision, which is the editor's only move. */
+  isLocked?: boolean;
 }) {
   return (
     <ComposerPrimitive.Root className="p-4 pt-2">
@@ -352,15 +455,27 @@ function Composer({
 
         {/* Text input on top, sized like the conversation messages. */}
         <ComposerPrimitive.Input
-          placeholder="Describe the content you want to draft..."
-          className="w-full resize-none border-0 bg-transparent px-3 pt-3 text-base focus:outline-none"
+          placeholder={
+            isLocked
+              ? "Answer the save request above to continue"
+              : "Describe the content you want to draft..."
+          }
+          disabled={isLocked}
+          className="w-full resize-none border-0 bg-transparent px-3 pt-3 text-base focus:outline-none disabled:cursor-not-allowed disabled:text-gray-400"
           autoFocus
         />
 
         {/* Bottom row: context pills left, send right. */}
         <div className="flex items-end justify-between gap-2 p-2 pl-3">
-          <ContextButtons tabs={tabs} defaultActiveTabId={defaultActiveTabId} />
-          <ComposerPrimitive.Send className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+          <ContextButtons
+            tabs={tabs}
+            defaultActiveTabId={defaultActiveTabId}
+            disabled={isLocked}
+          />
+          <ComposerPrimitive.Send
+            disabled={isLocked}
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
             <SendHorizontal size={16} />
           </ComposerPrimitive.Send>
         </div>
@@ -413,6 +528,8 @@ export function DraftingThread({
     [disclaimer],
   );
 
+  const isWaitingForDecision = useWaitingSaves().length > 0;
+
   return (
     <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
       <ThreadPrimitive.Viewport className="flex-1 overflow-y-auto">
@@ -427,7 +544,11 @@ export function DraftingThread({
         </div>
       </ThreadPrimitive.Viewport>
       <div className="mx-auto w-full max-w-3xl">
-        <Composer tabs={tabs} defaultActiveTabId={defaultActiveTabId} />
+        <Composer
+          tabs={tabs}
+          defaultActiveTabId={defaultActiveTabId}
+          isLocked={isWaitingForDecision}
+        />
         {safeDisclaimer !== "" && (
           <p
             className="pb-2 text-center text-xs text-gray-400 [&_a]:cursor-pointer [&_a]:underline"

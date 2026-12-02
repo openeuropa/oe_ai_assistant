@@ -20,44 +20,6 @@ chat:
         content:
           text/event-stream: {}
 
-reset:
-  post:
-    operationId: postDraftingReset
-    summary: Reset the drafting conversation thread
-    tags: [Drafting]
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: "../../openapi.yaml#/components/schemas/DraftingResetRequest"
-    responses:
-      "200":
-        description: Reset confirmation
-        content:
-          application/json:
-            schema:
-              $ref: "../../openapi.yaml#/components/schemas/DraftingResetResponse"
-
-save:
-  post:
-    operationId: postDraftingSave
-    summary: Save a session draft version as an unpublished node
-    tags: [Drafting]
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: "../../openapi.yaml#/components/schemas/DraftingSaveRequest"
-    responses:
-      "200":
-        description: Created node details
-        content:
-          application/json:
-            schema:
-              $ref: "../../openapi.yaml#/components/schemas/DraftingSaveResponse"
-
 setTone:
   post:
     operationId: postDraftingSetTone
@@ -256,10 +218,11 @@ preview:
         in: query
         required: true
         schema:
-          type: integer
+          type: string
         description: >
           The draft version to render, as returned by get_draft_history /
-          the draft_content result (e.g. 1 for "Draft 1").
+          the drafting_draft_content or drafting_amend_draft result
+          (e.g. "1.0" for "Draft 1.0", "1.1" for "Draft 1.1").
     responses:
       "200":
         description: >
