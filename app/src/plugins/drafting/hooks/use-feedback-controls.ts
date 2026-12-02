@@ -2,15 +2,16 @@
  * What the feedback controls of one message need to work.
  *
  * The controls draw what the store holds and report what the reader did,
- * and this hook joins the two. A click writes to the store right away and
- * sends the same values to the backend. If the request fails, the store
- * goes back to what it was and the control gets an error to show.
+ * and this hook joins the two. We send a write to the backend first and
+ * put it in the store second, so the thread only shows feedback the
+ * backend took. A failed request leaves the store alone and hands the
+ * control an error to show.
  */
 
 import { useCallback, useState } from "react";
 import { avatarColorClass } from "@/components/ui/user-avatar";
-import { getConfig } from "@/config";
 import { useAppStore } from "@/store";
+import type { FeedbackValues } from "../api/feedback-api";
 import { deleteFeedback, saveFeedback } from "../api/feedback-api";
 import type { EvaluationValues } from "../components/evaluation-form";
 import type { Feedback, FeedbackRating, FeedbackType } from "../feedback";
@@ -61,38 +62,13 @@ function colorSeed(userId: string): number {
 }
 
 /**
- * The reader's own feedback, as the store holds it until the save answers.
- *
- * A first entry has no id from the backend yet, so it gets a local one.
- */
-function localEntry(
-  target: string,
-  type: FeedbackType,
-  previous: Feedback | undefined,
-  values: Partial<Feedback>,
-): Feedback {
-  const now = new Date().toISOString();
-  const config = getConfig();
-
-  return {
-    id: previous?.id ?? `local-${target}-${type}`,
-    type,
-    messageId: target,
-    userId: config.userId,
-    userName: config.userName,
-    own: true,
-    createdAt: previous?.createdAt ?? now,
-    updatedAt: now,
-    ...values,
-  };
-}
-
-/**
  * The controls of one message, wired to the store and to the backend.
  *
  * @param target
- *   The stored row the feedback is about. A reply with no stored row yet
- *   passes undefined, and every write is dropped.
+ *   What the feedback is about: the message id for a rating, the id of
+ *   the tool call that saved the draft for an evaluation. Pass undefined
+ *   for a reply the stream has not sent an id for yet, and every write is
+ *   dropped.
  * @param type
  *   Which kind of feedback this message takes.
  */
@@ -122,47 +98,37 @@ export function useFeedbackControls(
   );
 
   /**
-   * Writes the reader's own feedback to the store, then to the backend.
+   * Saves the reader's own feedback, or removes it.
    *
-   * A save replaces every field of the feedback, so the new values go out
-   * merged over the entry we already have. Switching the thumb on a rating
-   * sends its remark again rather than dropping it.
+   * A save replaces the whole feedback server side, so we merge the new
+   * values over the entry we already hold and send the result. Switching
+   * the thumb on a rating keeps the remark that went with it.
    */
   const write = useCallback(
-    async (values: Partial<Feedback> | null): Promise<boolean> => {
+    async (values: FeedbackValues | null): Promise<boolean> => {
       if (target === undefined) {
         return false;
       }
-      const before = getDraftingState().feedback[target] ?? [];
-      const others = before.filter((entry) => !entry.own);
-      const own = ownFeedback(before);
-      const next =
-        values === null
-          ? undefined
-          : localEntry(target, type, own, { ...own, ...values });
+      const current = getDraftingState().feedback[target] ?? [];
+      const others = current.filter((entry) => !entry.own);
+      const own = ownFeedback(current);
 
-      setMessageFeedback(
-        target,
-        next === undefined ? others : [...others, next],
-      );
       setIsSaving(true);
       setError(undefined);
       try {
-        if (next === undefined) {
+        if (values === null) {
           await deleteFeedback(target, type);
+          setMessageFeedback(target, others);
         } else {
           const stored = await saveFeedback(target, type, {
-            rating: next.rating,
-            quality: next.quality,
-            issues: next.issues,
-            remark: next.remark,
+            rating: values.rating ?? own?.rating,
+            quality: values.quality ?? own?.quality,
+            issues: values.issues ?? own?.issues,
+            remark: values.remark ?? own?.remark,
           });
-          // The response carries the id and the timestamps the backend
-          // assigned, which a later edit of this feedback needs.
           setMessageFeedback(target, [...others, stored]);
         }
       } catch {
-        setMessageFeedback(target, before);
         setError("The feedback could not be saved. Try again.");
 
         return false;

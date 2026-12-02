@@ -288,7 +288,7 @@ saveFeedback:
       "403":
         $ref: "../../openapi.yaml#/components/responses/Forbidden"
       "404":
-        description: The message does not belong to the session.
+        description: No message of the session answers the id the request names.
         content:
           application/json:
             schema:
@@ -320,3 +320,9 @@ deleteFeedback:
               $ref: "../../openapi.yaml#/components/schemas/ApiError"
       "403":
         $ref: "../../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        description: No message of the session answers the id the request names.
+        content:
+          application/json:
+            schema:
+              $ref: "../../openapi.yaml#/components/schemas/ApiError"

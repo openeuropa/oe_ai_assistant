@@ -102,12 +102,7 @@ export function ToolCallCard({
   return <div className={base}>{body}</div>;
 }
 
-/**
- * The footer of a saved draft, with the preview link and the evaluation.
- *
- * The evaluation is stored against the message this call was made in, so
- * the id comes from the message metadata rather than from the call.
- */
+/** The footer of a saved draft, with the preview link and the evaluation. */
 function SavedDraftFooter({
   previewUrl,
   toolCallId,
@@ -126,7 +121,6 @@ function SavedDraftFooter({
       colorOf={controls.colorOf}
       previewUrl={previewUrl}
       onSubmit={controls.onSubmitEvaluation}
-      isDisabled={toolCallId === ""}
       isSaving={controls.isSaving}
       error={controls.error}
     />

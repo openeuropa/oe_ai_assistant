@@ -13,9 +13,10 @@ const meta = {
   },
   args: {
     colorOf,
-    onRate: () => {},
-    onSaveRemark: () => {},
-    onRemove: () => {},
+    currentUserId: "1",
+    currentUserName: "Giulia Rossi",
+    onSave: async () => true,
+    onRemove: async () => true,
   },
 } satisfies Meta<typeof MessageRating>;
 
@@ -136,6 +137,7 @@ export const FormOnAStoredRating: Story = {
         rating="up"
         remark="The introduction leads on the Centre, as I asked."
         updatedAt="2026-12-01T12:11:00+01:00"
+        onRemove={() => {}}
       />
     </div>
   ),

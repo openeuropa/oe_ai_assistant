@@ -12,11 +12,14 @@ import { useState } from "react";
 import type { Feedback, FeedbackRating } from "../feedback";
 import { ownFeedback, ratedWith } from "../feedback";
 import { FeedbackAvatar } from "./feedback-avatar";
+import type { RatingPanelProps } from "./rating-panel";
 import { RatingPanel } from "./rating-panel";
 
 export interface MessageRatingProps {
   /** The ratings on this message the reader may see. */
   entries: Feedback[];
+  /** The id of the reader, which colors a rating they have not saved yet. */
+  currentUserId: string;
   /** The name of the reader, shown on a rating they are writing. */
   currentUserName: string;
   /** The color class of an author, from avatarColorClass(). */
@@ -70,6 +73,7 @@ function Thumb({
 /** The rating controls of one message, and the panel they open. */
 export function MessageRating({
   entries,
+  currentUserId,
   currentUserName,
   colorOf,
   onSave,
@@ -115,6 +119,46 @@ export function MessageRating({
     setOpenUserId(userId);
   };
 
+  // Only one panel shows at a time. A rating the reader is composing wins
+  // over the stored rating behind an avatar they clicked.
+  const panel: RatingPanelProps | undefined =
+    chosen !== null
+      ? {
+          authorName: currentUserName,
+          colorClass: colorOf(own?.userId ?? currentUserId),
+          isOwn: true,
+          isEditing: true,
+          rating: chosen,
+          remark: own?.remark,
+          updatedAt: own?.updatedAt,
+          isSaving,
+          error,
+          onSave: async (remark) => {
+            if (await onSave(chosen, remark)) {
+              close();
+            }
+          },
+          onCancel: close,
+          // Without a stored rating there is nothing to remove, and the
+          // panel hides its Remove button when onRemove is absent.
+          onRemove:
+            own &&
+            (async () => {
+              if (await onRemove()) {
+                close();
+              }
+            }),
+        }
+      : open && {
+          authorName: open.userName,
+          colorClass: colorOf(open.userId),
+          isOwn: open.own,
+          rating: open.rating ?? "up",
+          remark: open.remark,
+          updatedAt: open.updatedAt,
+          onEdit: () => setChosen(open.rating ?? "up"),
+        };
+
   return (
     <>
       <span className="flex items-center gap-3">
@@ -146,44 +190,9 @@ export function MessageRating({
         )}
       </span>
 
-      {chosen !== null && (
+      {panel && (
         <div className="w-full">
-          <RatingPanel
-            authorName={currentUserName}
-            colorClass={own ? colorOf(own.userId) : "bg-gray-400"}
-            isOwn
-            isEditing
-            rating={chosen}
-            remark={own?.remark}
-            updatedAt={own?.updatedAt}
-            onSave={async (remark) => {
-              if (await onSave(chosen, remark)) {
-                close();
-              }
-            }}
-            onCancel={close}
-            onRemove={async () => {
-              if (await onRemove()) {
-                close();
-              }
-            }}
-            isSaving={isSaving}
-            error={error}
-          />
-        </div>
-      )}
-
-      {chosen === null && open && (
-        <div className="w-full">
-          <RatingPanel
-            authorName={open.userName}
-            colorClass={colorOf(open.userId)}
-            isOwn={open.own}
-            rating={(open.rating ?? "up") as FeedbackRating}
-            remark={open.remark}
-            updatedAt={open.updatedAt}
-            onEdit={() => setChosen((open.rating ?? "up") as FeedbackRating)}
-          />
+          <RatingPanel {...panel} />
         </div>
       )}
     </>

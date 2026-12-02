@@ -6,6 +6,7 @@
  * side against the editorial session, so nothing here is persisted.
  */
 
+import type { SessionMessage } from "@/api/session-messages";
 import type { PluginSliceConfig } from "@/store/plugin-slice-config";
 import {
   getPluginState,
@@ -140,6 +141,21 @@ export function useMessageFeedback(target: string | undefined): Feedback[] {
 export function setMessageFeedback(target: string, entries: Feedback[]): void {
   const current = getDraftingState().feedback;
   setDraftingState({ feedback: { ...current, [target]: entries } });
+}
+
+/** Moves the feedback of a loaded transcript into the store. */
+export function seedFeedback(messages: SessionMessage[]): void {
+  const feedback: Record<string, Feedback[]> = {};
+  for (const message of messages) {
+    for (const entry of message.feedback ?? []) {
+      // File an evaluation under the tool call that saved the draft, and
+      // a rating under the message it was given on. The controls look the
+      // entries up under the same ids.
+      const target = entry.toolCallId ?? entry.messageId;
+      feedback[target] = [...(feedback[target] ?? []), entry];
+    }
+  }
+  setDraftingState({ feedback });
 }
 
 /** Reads the confirmed selection for a composer panel. */

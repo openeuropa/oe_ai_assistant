@@ -27,10 +27,7 @@ export interface RatingPanelProps {
   rating: FeedbackRating;
   /** What the author wrote, if anything. */
   remark?: string;
-  /**
-   * RFC 3339 time of the last edit. A rating the reader is composing has
-   * none, and that is also what says it cannot be removed yet.
-   */
+  /** RFC 3339 time of the last edit, absent until the rating is saved. */
   updatedAt?: string;
   /** The form is open in place of the remark. */
   isEditing?: boolean;
@@ -40,7 +37,7 @@ export interface RatingPanelProps {
   onSave?: (remark: string) => Promise<void> | void;
   /** Closes the form and leaves the stored rating as it was. */
   onCancel?: () => void;
-  /** Removes the stored rating. */
+  /** Removes the stored rating. Leave it out to hide the Remove button. */
   onRemove?: () => Promise<void> | void;
   /** A request is in flight, so the buttons wait for it. */
   isSaving?: boolean;
@@ -152,8 +149,7 @@ export function RatingPanel({
             >
               Cancel
             </Button>
-            {/* Only a rating the site already holds can be taken away. */}
-            {updatedAt && (
+            {onRemove && (
               <Button
                 size="sm"
                 variant="destructive"

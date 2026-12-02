@@ -575,7 +575,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
     }
     $feedback->save();
 
-    return $this->feedbackItem($feedback);
+    return $this->feedbackItem($feedback, $row);
   }
 
   /**
@@ -819,7 +819,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
       if ($row === NULL) {
         continue;
       }
-      $grouped[(string) $row->get('message_id')->value][] = $this->feedbackItem($entry);
+      $grouped[(string) $row->get('message_id')->value][] = $this->feedbackItem($entry, $row);
     }
 
     return $grouped;
@@ -830,15 +830,17 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *
    * @param \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface $feedback
    *   The feedback to shape.
+   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
+   *   The message row the feedback was given on.
    *
    * @return array
    *   The item the API returns for one feedback.
    */
-  private function feedbackItem(AiEditorialFeedbackInterface $feedback): array {
+  private function feedbackItem(AiEditorialFeedbackInterface $feedback, NeuronMessageInterface $row): array {
     $item = [
       'id' => (string) $feedback->uuid(),
       'type' => $feedback->bundle(),
-      'messageId' => (string) $feedback->getMessage()?->get('message_id')->value,
+      'messageId' => (string) $row->get('message_id')->value,
       'userId' => (string) $feedback->getOwnerId(),
       'userName' => (string) ($feedback->getOwner()?->getDisplayName() ?? ''),
       'own' => (int) $feedback->getOwnerId() === (int) $this->currentUser->id(),
@@ -852,8 +854,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
     else {
       // The card of a draft knows the call it settled, and not yet the
       // row the site wrote for it, so the evaluation names that call.
-      $row = $feedback->getMessage();
-      $callId = $row === NULL ? NULL : $this->saveCallOf($row);
+      $callId = $this->saveCallOf($row);
       if ($callId !== NULL) {
         $item['toolCallId'] = $callId;
       }
@@ -902,21 +903,27 @@ class DraftingPlugin extends AiAssistantPluginBase {
 
     if (($meta['type'] ?? '') === 'tool_call_result') {
       // getToolResults() drops the call id, and a draft evaluation is
-      // addressed by the call it answers. So the ids come from the meta,
-      // in the order the results are read back.
-      $callIds = array_column(
-        array_filter((array) ($meta['tools'] ?? []), 'is_array'),
-        'callId',
-      );
+      // addressed by the call it answers. The ids come from the meta,
+      // filtered the way getToolResults() filters, so the two lists hold
+      // the same calls in the same order.
+      $settledTools = array_values(array_filter(
+        (array) ($meta['tools'] ?? []),
+        static fn ($tool): bool => is_array($tool) && isset($tool['name'], $tool['result']),
+      ));
 
-      return array_map(
-        fn (array $result, int $index): array => [
+      $calls = [];
+      foreach ($row->getToolResults() as $index => $result) {
+        $call = [
           'function' => ['name' => $result['name']],
           'result' => $this->joinDraftToolResult($session, $result['name'], $result['result']),
-        ] + (isset($callIds[$index]) ? ['callId' => (string) $callIds[$index]] : []),
-        $row->getToolResults(),
-        array_keys($row->getToolResults()),
-      );
+        ];
+        if (isset($settledTools[$index]['callId'])) {
+          $call['callId'] = (string) $settledTools[$index]['callId'];
+        }
+        $calls[] = $call;
+      }
+
+      return $calls;
     }
 
     if (($meta['type'] ?? '') !== 'tool_call') {

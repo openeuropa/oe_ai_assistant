@@ -1192,7 +1192,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
-            /** @description The message does not belong to the session. */
+            /** @description No message of the session answers the id the request names. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1235,6 +1235,15 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+            /** @description No message of the session answers the id the request names. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     postEchoStream: {

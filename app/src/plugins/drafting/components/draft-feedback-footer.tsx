@@ -9,7 +9,7 @@
 import { ExternalLink, Sparkles } from "lucide-react";
 import { useState } from "react";
 import type { Feedback } from "../feedback";
-import { avatarFeedback, ownFeedback } from "../feedback";
+import { orderFeedback, ownFeedback } from "../feedback";
 import type { EvaluationValues } from "./evaluation-form";
 import { EvaluationForm } from "./evaluation-form";
 import { EvaluationPanel } from "./evaluation-panel";
@@ -28,11 +28,6 @@ export interface DraftFeedbackFooterProps {
    * wrote still in it.
    */
   onSubmit: (values: EvaluationValues) => Promise<boolean> | boolean;
-  /**
-   * The draft has no stored row yet, so it takes no evaluation. A save
-   * that has only just settled is in that state until the turn ends.
-   */
-  isDisabled?: boolean;
   /** A request is in flight. */
   isSaving?: boolean;
   /** What went wrong with the last request. */
@@ -45,7 +40,6 @@ export function DraftFeedbackFooter({
   colorOf,
   previewUrl,
   onSubmit,
-  isDisabled = false,
   isSaving = false,
   error,
 }: DraftFeedbackFooterProps) {
@@ -55,7 +49,7 @@ export function DraftFeedbackFooter({
   const [isEditing, setIsEditing] = useState(false);
 
   const own = ownFeedback(entries);
-  const avatars = avatarFeedback(entries);
+  const avatars = orderFeedback(entries);
   const open = entries.find((entry) => entry.userId === openUserId);
 
   /** Opens the panel of an author, or closes the one already open. */
@@ -89,19 +83,12 @@ export function DraftFeedbackFooter({
           <button
             type="button"
             onClick={give}
-            disabled={isDisabled}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-gray-400 disabled:hover:bg-transparent"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50"
           >
             <Sparkles size={14} />
             {own ? "Edit feedback" : "Give feedback"}
           </button>
         </span>
-
-        {isDisabled && (
-          <span className="text-xs text-gray-400">
-            Feedback available once the draft is stored
-          </span>
-        )}
 
         {avatars.length > 0 && (
           <>

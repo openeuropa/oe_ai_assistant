@@ -19,6 +19,11 @@ use Drupal\oe_ai_assistant\Plugin\NeuronTool\SaveDraftNeuronTool;
 class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
 
   /**
+   * The call the fixture's save answered, which addresses its evaluation.
+   */
+  private const SAVE_CALL_ID = 'call_save_1';
+
+  /**
    * The editor rates a reply, edits the rating, then removes it.
    */
   public function testRatingLifecycle(): void {
@@ -29,7 +34,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
 
     $saved = $this->saveFeedback([
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $reply->get('message_id')->value,
       'type' => 'message',
       'rating' => 'up',
     ]);
@@ -42,7 +47,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     // gave, so the id stays the same and only the values change.
     $edited = $this->saveFeedback([
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $reply->get('message_id')->value,
       'type' => 'message',
       'rating' => 'down',
       'remark' => 'The dates are wrong.',
@@ -54,7 +59,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
 
     $first = $this->httpPost('/api/ai/plugins/drafting/delete-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $reply->get('message_id')->value,
       'type' => 'message',
     ]);
     $this->assertSame(['deleted' => TRUE], json_decode($first['body'], TRUE));
@@ -63,7 +68,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     // failing the request.
     $second = $this->httpPost('/api/ai/plugins/drafting/delete-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $reply->get('message_id')->value,
       'type' => 'message',
     ]);
     $this->assertSame(['deleted' => FALSE], json_decode($second['body'], TRUE));
@@ -77,11 +82,11 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $user = $this->createUser(['use oe ai assistant']);
     $this->loginUser($user);
     $session = $this->createSession($user);
-    $save = $this->createSaveResult($session, '2.1');
+    $this->createSaveResult($session, '2.1');
 
     $saved = $this->saveFeedback([
       'sessionId' => $session->id(),
-      'messageId' => $save->uuid(),
+      'toolCallId' => self::SAVE_CALL_ID,
       'type' => 'draft',
       'quality' => 4,
       'issues' => ['accuracy', 'layout'],
@@ -106,7 +111,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     // The message branch refuses a field of the other kind.
     $mixed = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $reply->get('message_id')->value,
       'type' => 'message',
       'rating' => 'up',
       'quality' => 3,
@@ -116,7 +121,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     // The message branch requires a rating.
     $empty = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $reply->get('message_id')->value,
       'type' => 'message',
     ]);
     $this->assertSame(400, $empty['status']);
@@ -124,7 +129,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     // The draft branch requires a quality, an issue or a remark.
     $nothing = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $reply->get('message_id')->value,
       'type' => 'draft',
     ]);
     $this->assertSame(400, $nothing['status']);
@@ -137,24 +142,24 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $user = $this->createUser(['use oe ai assistant']);
     $this->loginUser($user);
     $session = $this->createSession($user);
-    $reply = $this->createReply($session, 'The draft is ready.');
+    $this->createReply($session, 'The draft is ready.');
     $save = $this->createSaveResult($session, '2.1');
 
     $ratingOnSave = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $save->uuid(),
+      'messageId' => $save->get('message_id')->value,
       'type' => 'message',
       'rating' => 'up',
     ]);
     $this->assertSame(400, $ratingOnSave['status']);
 
-    $evaluationOnReply = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+    $evaluationOnNoCall = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'toolCallId' => 'call_nothing_saved_this',
       'type' => 'draft',
       'quality' => 3,
     ]);
-    $this->assertSame(400, $evaluationOnReply['status']);
+    $this->assertSame(404, $evaluationOnNoCall['status']);
 
     $unknown = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
@@ -176,7 +181,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
 
     $this->saveFeedback([
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $reply->get('message_id')->value,
       'type' => 'message',
       'rating' => 'up',
       'remark' => 'Exactly what I asked for.',
@@ -184,7 +189,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
 
     $messages = $this->getMessages($session);
     $this->assertCount(1, $messages);
-    $this->assertSame($reply->uuid(), $messages[0]['id']);
+    $this->assertSame($reply->get('message_id')->value, $messages[0]['id']);
     $this->assertCount(1, $messages[0]['feedback']);
     $this->assertSame('up', $messages[0]['feedback'][0]['rating']);
     $this->assertTrue($messages[0]['feedback'][0]['own']);
@@ -203,7 +208,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $reply = $this->createReply($session, 'The draft is ready.');
     $this->saveFeedback([
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $reply->get('message_id')->value,
       'type' => 'message',
       'rating' => 'up',
     ]);
@@ -213,7 +218,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $this->loginUser($auditor);
     $this->saveFeedback([
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $reply->get('message_id')->value,
       'type' => 'message',
       'rating' => 'down',
     ]);
@@ -278,7 +283,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
         'tools' => [
           [
             'name' => SaveDraftNeuronTool::TOOL_ID,
-            'callId' => 'call_save_1',
+            'callId' => self::SAVE_CALL_ID,
             'result' => json_encode(['version' => $version, 'nodeId' => '1'], JSON_THROW_ON_ERROR),
           ],
         ],

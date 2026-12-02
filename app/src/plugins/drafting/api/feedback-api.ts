@@ -42,6 +42,24 @@ function targetOf(
   return type === "draft" ? { toolCallId: target } : { messageId: target };
 }
 
+/**
+ * Keeps the values that say something, and drops the empty ones.
+ *
+ * The request schema allows the fields of one kind of feedback and
+ * refuses the rest. A field with no value is left out rather than sent
+ * empty. An empty issue list and an empty remark say nothing, and go the
+ * same way.
+ */
+function filledValues(values: FeedbackValues): FeedbackValues {
+  const said = Object.entries(values).filter(([, value]) =>
+    typeof value === "string" || Array.isArray(value)
+      ? value.length > 0
+      : value !== undefined,
+  );
+
+  return Object.fromEntries(said) as FeedbackValues;
+}
+
 /** Creates the feedback of the current user on a target, or edits it. */
 export async function saveFeedback(
   target: string,
@@ -57,15 +75,7 @@ export async function saveFeedback(
         sessionId: getConfig().sessionId,
         ...targetOf(target, type),
         type,
-        // The request schema takes the fields of one kind of feedback and
-        // refuses the others, so an empty value is left out rather than
-        // sent as null.
-        ...(values.rating === undefined ? {} : { rating: values.rating }),
-        ...(values.quality === undefined ? {} : { quality: values.quality }),
-        ...(values.issues === undefined || values.issues.length === 0
-          ? {}
-          : { issues: values.issues }),
-        ...(values.remark ? { remark: values.remark } : {}),
+        ...filledValues(values),
       }),
     },
   );

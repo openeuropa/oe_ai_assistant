@@ -12,6 +12,7 @@ import {
   AttachmentPrimitive,
   ComposerPrimitive,
   MessagePrimitive,
+  type ThreadMessage,
   ThreadPrimitive,
   useAuiState,
 } from "@assistant-ui/react";
@@ -296,12 +297,14 @@ function formatMessageTime(createdAt: Date): string {
  * with its own id. The runtime keeps them as the steps of the message it
  * renders, so the last step is the one the text belongs to.
  */
-function lastStepMessageId(message: unknown): string | undefined {
-  const steps = (message as { metadata?: { steps?: { messageId?: string }[] } })
-    .metadata?.steps;
-  const last = steps?.[steps.length - 1];
+function lastStepMessageId(message: ThreadMessage): string | undefined {
+  if (message.role !== "assistant") {
+    return undefined;
+  }
 
-  return typeof last?.messageId === "string" ? last.messageId : undefined;
+  const steps = message.metadata.steps;
+
+  return steps[steps.length - 1]?.messageId;
 }
 
 /**
@@ -361,6 +364,7 @@ function MessageFooter({
           <span aria-hidden="true" className="h-3.5 w-px bg-gray-200" />
           <MessageRating
             entries={controls.entries}
+            currentUserId={getConfig().userId}
             currentUserName={getConfig().userName}
             colorOf={controls.colorOf}
             onSave={controls.onSaveRating}

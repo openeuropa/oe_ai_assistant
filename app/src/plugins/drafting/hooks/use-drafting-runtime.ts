@@ -28,12 +28,12 @@ import { getSessionMessages } from "@/api/session-messages";
 import { getConfig } from "@/config";
 import type { DraftContext, DraftGroupProgress } from "../draft-result";
 import { parseDraftResult } from "../draft-result";
-import { seedFeedback } from "../feedback";
 import { toThreadMessages } from "../hydrate-transcript";
 import {
   type DraftRunProgress,
   getDraftingState,
   type LiveDraft,
+  seedFeedback,
   setDraftingState,
 } from "../store";
 
