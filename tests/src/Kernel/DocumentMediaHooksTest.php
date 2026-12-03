@@ -73,9 +73,8 @@ class DocumentMediaHooksTest extends AiEditorialSessionKernelTestBase {
   /**
    * Tests the media listing excludes a context document of another session.
    *
-   * Media ships no query alter for the plain 'view media' permission, so
-   * without our own restriction an access-checked query would hand back
-   * every context document, whatever session it belongs to.
+   * Media ships no query alter for plain 'view media', so without our own
+   * restriction the query would return every context document.
    */
   public function testQueryFilteringExcludesInaccessibleContextDocuments(): void {
     $owner = $this->createUser(['use oe ai assistant']);

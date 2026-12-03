@@ -37,8 +37,8 @@ class DraftableNodeTypeSelection extends DefaultSelection {
     /** @var \Drupal\oe_ai_assistant\Entity\AiDraftingTemplate $template */
     foreach ($storage->loadMultiple($ids) as $template) {
       $bundle = $template->getContentType();
-      // Filter here rather than on the results, so the parent's limit and
-      // count only apply to creatable types.
+      // Check create access as we collect the bundles, so the parent's limit
+      // and count only see types the user can create.
       if (!isset($bundles[$bundle]) && $access_handler->createAccess($bundle)) {
         $bundles[$bundle] = TRUE;
       }

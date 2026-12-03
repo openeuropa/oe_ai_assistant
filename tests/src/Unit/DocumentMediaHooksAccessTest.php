@@ -150,7 +150,7 @@ class DocumentMediaHooksAccessTest extends UnitTestCase {
   }
 
   /**
-   * Tests non-view operations are checked against the session's update op.
+   * Tests non-view operations check the session's 'update' operation.
    */
   public function testNonViewOperationUsesSessionUpdate(): void {
     $session = $this->createMock(AiEditorialSessionInterface::class);

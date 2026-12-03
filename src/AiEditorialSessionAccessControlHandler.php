@@ -45,9 +45,8 @@ class AiEditorialSessionAccessControlHandler extends EntityAccessControlHandler 
       return $admin_access;
     }
 
-    // Creating a session takes the same feature permission as using one
-    // afterwards. Otherwise someone could create a session and then be
-    // refused access to it, leaving it orphaned.
+    // Creating a session needs the same 'use oe ai assistant' permission as
+    // working on one later, or the session would be orphaned at birth.
     $feature_access = AccessResult::allowedIfHasPermission($account, 'use oe ai assistant');
     if (!$feature_access->isAllowed()) {
       return $feature_access;
@@ -86,11 +85,9 @@ class AiEditorialSessionAccessControlHandler extends EntityAccessControlHandler 
 
     $node = $entity->getNode();
     if ($node !== NULL) {
-      // We ask for node 'update' even when the session operation is 'view',
-      // because the session holds pre-publication drafts that a plain node
-      // viewer must not read. We fold in the boolean instead of orIf()'ing
-      // the result itself: node access comes back forbidden for an account
-      // without 'access content', and that would veto the tiers below.
+      // We ask for node 'update' even on 'view', as sessions hold
+      // pre-publication drafts a plain node viewer must not read. Only the
+      // boolean goes into orIf(), as a forbidden would veto the tiers below.
       $node_access = $node->access('update', $account, TRUE);
       $access = $access
         ->orIf(AccessResult::allowedIf($node_access->isAllowed()))
@@ -99,9 +96,8 @@ class AiEditorialSessionAccessControlHandler extends EntityAccessControlHandler 
     }
 
     // Before a node exists the target bundle is all we have to go on, so
-    // anyone who can create that bundle counts as a collaborator. Once there
-    // is a node, a bundle-wide create permission must not be enough to read
-    // another editor's session.
+    // anyone who can create it counts as a collaborator. Once there is a
+    // node, that must not be enough to read another editor's session.
     if ($node === NULL) {
       $content_type = $entity->getContentType();
       if ($content_type !== '') {
@@ -109,15 +105,14 @@ class AiEditorialSessionAccessControlHandler extends EntityAccessControlHandler 
       }
     }
 
-    // The owner always keeps access, which is the only tier left for a
-    // session with neither a node nor a content type to check against.
+    // The owner always keeps access: it's the only tier left for a session
+    // with neither a node nor a content type.
     $access = $access->orIf(
       AccessResult::allowedIf((int) $entity->getOwnerId() === (int) $account->id())->cachePerUser()
     );
 
-    // Fall back to neutral rather than forbidden. A forbidden from here beats
-    // an allowed coming out of hook_ai_editorial_session_access(), so another
-    // module could never grant access to a session we turned down.
+    // Neutral, not forbidden: a forbidden here would beat an allowed from
+    // hook_ai_editorial_session_access() and lock other modules out.
     return $access->isAllowed() ? $access : AccessResult::neutral()->inheritCacheability($access);
   }
 

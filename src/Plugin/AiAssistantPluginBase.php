@@ -193,8 +193,8 @@ abstract class AiAssistantPluginBase extends PluginBase implements AiAssistantPl
    * @param array $body
    *   The decoded request body.
    * @param string $operation
-   *   The session access operation to check: 'view' for read-only actions,
-   *   'update' for anything that mutates the session or its data.
+   *   The session access operation: 'view' for read-only actions, 'update'
+   *   for anything that changes the session or its data.
    *
    * @return \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface
    *   The session hosting the conversation.

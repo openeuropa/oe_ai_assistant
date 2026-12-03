@@ -70,8 +70,7 @@ class DraftableNodeTypeSelectionTest extends KernelTestBase {
     $this->installConfig(['oe_ai_assistant_test']);
     $this->container->get('config.typed')->clearCachedDefinitions();
 
-    // Create access to both bundles, so the other tests only vary the
-    // templates. testLimitedCreateAccessNarrowsResult overrides this.
+    // Create access to both bundles, so the other tests only vary templates.
     $this->setUpCurrentUser([], ['access content', 'create oe_news content', 'create oe_contact content']);
   }
 
@@ -154,9 +153,8 @@ class DraftableNodeTypeSelectionTest extends KernelTestBase {
   /**
    * Tests the limit and the count only apply to bundles the user can create.
    *
-   * Sorted by type, oe_contact comes first but the user can't create it. If
-   * we filtered after the limit, it would take the only slot and leave
-   * nothing.
+   * Sorted by type, oe_contact comes first but is not creatable, so
+   * filtering after the limit would take the only slot and leave nothing.
    */
   public function testLimitAndCountSkipUncreatableBundles(): void {
     $this->setUpCurrentUser([], ['access content', 'create oe_news content']);

@@ -82,10 +82,9 @@ final class DocumentMediaHooks {
     $referenced = $media->get('oe_ai_session')->referencedEntities();
     $session = reset($referenced);
     if (!$session instanceof AiEditorialSessionInterface) {
-      // The session reference is required, so we only get here if a session
-      // was deleted and its documents outlived it. Forbid those rather than
-      // leave them readable by anyone with 'view media', but let a session
-      // administrator through so the leftovers can still be cleaned up.
+      // The session reference is required, so a document only gets here if
+      // its session was deleted. Forbid those, but let session
+      // administrators through to clean them up.
       return AccessResult::forbiddenIf(!$account->hasPermission('administer ai editorial sessions'), 'Document has no associated session.')
         ->cachePerPermissions()
         ->addCacheableDependency($media);
@@ -114,9 +113,8 @@ final class DocumentMediaHooks {
       return;
     }
 
-    // Entity queries alias the media table 'base_table', but Views uses the
-    // table name and may join media in through a relationship. So, like
-    // core's node access alter, we filter every media table in the query.
+    // Entity queries alias media as 'base_table' while Views uses the table
+    // name, so we filter every media table, as core's node access alter does.
     $tables = &$query->getTables();
     foreach ($tables as $alias => $table_info) {
       if (!is_string($table_info['table']) || !in_array($table_info['table'], ['media', 'media_field_data'], TRUE)) {
@@ -132,9 +130,9 @@ final class DocumentMediaHooks {
         continue;
       }
 
-      // For a joined media table, put the check in the join condition so an
-      // inaccessible document comes back as NULL instead of dropping the row
-      // it's joined to.
+      // On a joined media table the check goes in the join condition, so an
+      // inaccessible document comes back as NULL instead of dropping the
+      // row it's joined to.
       $join_condition = $query->andConditionGroup()->condition($accessible);
       $join_condition->where($table_info['condition'], $table_info['arguments']);
       $tables[$alias]['arguments'] = [];
@@ -161,10 +159,9 @@ final class DocumentMediaHooks {
   /**
    * Implements hook_ENTITY_TYPE_create_access() for media.
    *
-   * Context documents are only ever created by the drafting plugin, which
-   * goes straight to the storage and never asks for create access. Forbidding
-   * it here closes the generic routes such as /media/add, where there is no
-   * session to tie the document to.
+   * Only the drafting plugin creates context documents, and it goes straight
+   * to the storage. This closes generic routes such as /media/add, where
+   * there is no session to tie the document to.
    */
   #[Hook('media_create_access')]
   public function mediaCreateAccess(AccountInterface $account, array $context, $entity_bundle): AccessResultInterface {

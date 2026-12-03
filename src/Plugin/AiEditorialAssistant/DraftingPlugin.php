@@ -944,8 +944,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
   private function resolveDocumentRequest(Request $request): array {
     $body = $this->decodeJsonBody($request);
     $repository = $this->resolveDocumentRepository($body['category'] ?? '');
-    // Both callers, removeDocument() and extractDocument(), modify the
-    // session's documents, hence 'update'.
+    // Both callers change the session's documents, hence 'update'.
     $session = $this->loadSession($body, 'update');
     $documentId = (string) ($body['documentId'] ?? '');
 

@@ -28,14 +28,10 @@ final class OeAiAssistantHooks implements SessionAccessQueryAlterInterface {
   /**
    * Implements hook_query_ai_editorial_session_access_alter().
    *
-   * This has to grant the same three tiers as
-   * AiEditorialSessionAccessControlHandler::checkSessionAccess(): the owner,
-   * anyone holding the content_type create permission, and anyone with node
-   * update access.
-   *
-   * The node tier can't just add the 'node_access' tag to $query:
-   * Select::preExecute() has already collected the alter hooks to run by the
-   * time it calls us, so the tag would be a no-op.
+   * Mirrors the tiers of
+   * AiEditorialSessionAccessControlHandler::checkSessionAccess(). The node
+   * tier can't just add the 'node_access' tag to $query: Select::preExecute()
+   * has already collected the alter hooks to run by the time it calls us.
    */
   #[Hook('query_ai_editorial_session_access_alter')]
   public function queryAiEditorialSessionAccessAlter(AlterableInterface $query): void {
@@ -69,10 +65,8 @@ final class OeAiAssistantHooks implements SessionAccessQueryAlterInterface {
 
     if ($creatable_types !== []) {
       // As in checkSessionAccess(), the create permission only counts while
-      // the session has no node. We test the joined node_field_data row
-      // rather than session_node.node_target_id so that a reference to a
-      // deleted node reads as no node at all: the join finds nothing for a
-      // nid that is gone, which is what getNode() returns too.
+      // the session has no node. We test the joined node_field_data row, so
+      // a reference to a deleted node reads as no node, like getNode().
       $query->leftJoin('ai_editorial_session__content_type', 'session_content_type', '%alias.entity_id = base_table.id');
       $query->leftJoin('node_field_data', 'content_type_node_data', '%alias.nid = session_node.node_target_id AND %alias.default_langcode = 1');
       $access->condition($query->andConditionGroup()
@@ -90,13 +84,14 @@ final class OeAiAssistantHooks implements SessionAccessQueryAlterInterface {
   /**
    * Builds a subquery of the node IDs the current user may update.
    *
-   * It's a subquery so we never bind one placeholder per session node. Only
-   * the default translation counts, as in $node->access('update').
-   * hook_node_access() vetoes such as content_moderation's are not visible
-   * here; the entity access handler still decides on each session.
+   * A subquery keeps us from binding one placeholder per session node, and
+   * only the default translation counts, as in $node->access('update').
+   * Vetoes from hook_node_access() don't reach us here, so this can list a
+   * session the entity access handler would still turn down.
    *
    * @return \Drupal\Core\Database\Query\SelectInterface|null
-   *   The subquery, or NULL when no tier can grant the user anything.
+   *   The subquery, or NULL when nothing can give the user node update
+   *   access.
    */
   private function buildUpdatableNodeQuery(): ?SelectInterface {
     if (!$this->currentUser->hasPermission('access content') && !$this->currentUser->hasPermission('bypass node access')) {
