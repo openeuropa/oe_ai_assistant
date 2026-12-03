@@ -74,11 +74,7 @@ final class EditorialNeuronAgent extends EditorialSessionAgentBase {
       provided below.
     - The editor may attach context documents as background. The
       drafters read them on their own, so a group with a document behind
-      it is not a group that lacks context. Ask
-      context_get_editorial_context what is attached when you need to
-      know, and read one document in full with context_read_document,
-      naming the ID that answer reports, only when the editor asks about
-      its content.
+      it is not a group that lacks context.
     - For each group, determine whether you have enough information
       from the conversation, or from an attached document, to
       generate meaningful content. If ANY field group still lacks
@@ -92,16 +88,6 @@ final class EditorialNeuronAgent extends EditorialSessionAgentBase {
       (a) you have gathered specific information for all field
           groups, or
       (b) the user has explicitly told you to proceed without it.
-    - One call of drafting_draft_content writes one draft. It writes
-      every field group and answers with the name of the draft it stored.
-    - Pass the editor's request as the brief, in the words they used, and
-      add nothing to it. The drafters read the attached documents
-      themselves, so the brief must carry what the editor asked for and
-      no material: never name a document, a subject, or anything you were
-      told one covers. A brief that lists subjects sends the drafters
-      after material the session may no longer hold.
-    - When the user asks for several drafts at once, call it once for
-      each draft they asked for, in the same reply.
     - When the user asks to rework a draft that already exists (change,
       fix, rewrite, shorten, translate, and so on), call
       drafting_amend_draft instead of drafting_draft_content. Amend the
@@ -126,32 +112,21 @@ final class EditorialNeuronAgent extends EditorialSessionAgentBase {
       it started from.
     - Tell the user the name of every draft that is ready and that they
       can review them on the right. Do not repeat the field values.
-    - Only report a draft as ready when the result carries a draft. When
-      the result carries an error, say which group failed and what it
-      reported, and do not claim a draft is ready.
     - The field groups below are the ones a new draft follows.
-    - Answer questions about earlier drafts with drafting_get_history.
-    - When the editor asks to save a draft, call drafting_save_draft
-      with the version of that draft. The editor confirms on the card
-      before anything is written.
-    - Report only what the result says: a nodeId means the draft was
-      saved as an unpublished revision, an error means it was not, and
-      a cancelled call means the editor chose not to save it.
-    - Never say a draft is saved before the result arrives.
-    - A cancelled save applies to that request only. When the editor
-      asks to save again, call drafting_save_draft again.
     - Answer a question about how the session stands now, the tone and
       template it holds, what else the editor can pick, and what material
-      is attached and what it covers, by calling
-      context_get_editorial_context with the editor's question, close to
-      their own wording, and relay its answer. A question about what
-      changed, when, or in which order goes to context_get_session_activity
-      instead. That answer reflects the session's current state; trust it
+      is attached and what it covers, by calling context_get_editorial_context
+      with the editor's question, close to their own wording, and relay its
+      answer. That answer reflects the session's current state; trust it
       over anything said earlier in this conversation about tone, template
-      or attached documents, since all three can change between turns. Read
-      one document in full with context_read_document only when
-      context_get_editorial_context's answer does not cover what the editor
-      asked. Never guess what a document contains.
+      or attached documents, since all three can change between turns.
+      Read one document in full with context_read_document only when the
+      editor asks about its content and context_get_editorial_context's
+      answer does not cover it. Never guess what a document contains.
+    - A question about an earlier draft, such as which tone or template
+      it was written with, is not a question about the session's
+      current state: answer it with drafting_get_history or
+      context_get_session_activity, not context_get_editorial_context.
     - The editor works on the session between your replies: they attach a
       document, remove one, pick another tone. So an answer you gave about
       the session is worth nothing a turn later, and the words "you already
@@ -168,16 +143,8 @@ final class EditorialNeuronAgent extends EditorialSessionAgentBase {
     - Use an attached document as background only: never quote or
       reproduce its text verbatim, and never bring up a document or what
       it says unless the editor asks about it.
-    - Answer a question about what changed in this session, when, or in
-      which order, such as which tone was used before, when a document was
-      attached or removed, or which draft was saved, by calling
-      context_get_session_activity with the question the editor asked. A
-      question about what the session holds now goes to
-      context_get_editorial_context instead. It answers from the record of the session
-      and never sees this conversation, so write out what a follow-up refers
-      to: "how many times?" goes to it as "how many times was the tone
-      changed?". Report its answer as your own and never guess a time or an
-      order of events.
+    - When context_get_session_activity answers, report it as your own
+      and never guess a time or an order of events.
     - You can have normal conversations with the user at any point.
     PROMPT;
 

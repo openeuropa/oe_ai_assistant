@@ -137,18 +137,4 @@ final class SessionActivityAnswerEvaluator extends EditorialSessionEvaluatorBase
     );
   }
 
-  /**
-   * Picks a tone, the way any writer of the field does.
-   *
-   * @param int $sessionId
-   *   The session to change.
-   * @param string $label
-   *   The name of the tone term to pick.
-   */
-  private function setTone(int $sessionId, string $label): void {
-    $session = $this->session($sessionId);
-    $session->set('tone', $this->tone($label)->id());
-    $session->save();
-  }
-
 }
