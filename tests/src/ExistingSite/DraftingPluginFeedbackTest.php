@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\oe_ai_assistant\ExistingSite;
 
-use Drupal\ai_neuron\Entity\NeuronMessage;
 use Drupal\ai_neuron\Entity\NeuronMessageInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\SaveDraftNeuronTool;
@@ -291,18 +290,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
    * Writes one row into the editorial thread of a session.
    */
   private function createRow(AiEditorialSessionInterface $session, string $role, array $values): NeuronMessageInterface {
-    $row = NeuronMessage::create($values + [
-      'bundle' => 'editorial_session',
-      'thread_id' => $session->editorialThread(),
-      'message_id' => 'msg_' . $this->randomMachineName(),
-      'role' => $role,
-      'turn' => 1,
-      'complete' => TRUE,
-      'oe_ai_session' => $session->id(),
-    ]);
-    $row->save();
-
-    return $row;
+    return $this->seedNeuronRow($session, $session->editorialThread(), ['role' => $role] + $values);
   }
 
 }

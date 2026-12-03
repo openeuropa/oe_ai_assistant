@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\oe_ai_assistant\ExistingSite;
 
+use Drupal\ai_neuron\Entity\NeuronMessageInterface;
 use Drupal\Core\Url;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
@@ -349,6 +350,48 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
       ],
       'fields' => $fields,
     ]);
+  }
+
+  /**
+   * Seeds a neuron_message row in one of the session's threads.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
+   *   The session that owns the row.
+   * @param string $threadId
+   *   The thread the row belongs to.
+   * @param array $values
+   *   Field values that override the defaults.
+   *
+   * @return \Drupal\ai_neuron\Entity\NeuronMessageInterface
+   *   The saved row.
+   */
+  protected function seedNeuronRow(AiEditorialSessionInterface $session, string $threadId, array $values = []): NeuronMessageInterface {
+    static $counter = 0;
+    $counter++;
+
+    $storage = \Drupal::entityTypeManager()->getStorage('neuron_message');
+    $entity = $storage->create($values + [
+      'bundle' => 'editorial_session',
+      'oe_ai_session' => (int) $session->id(),
+      'thread_id' => $threadId,
+      'message_id' => 'msg_' . $counter,
+      'agent_id' => 'editorial',
+      'role' => 'user',
+      'turn' => $counter,
+      'complete' => TRUE,
+      'created' => \Drupal::time()->getCurrentTime(),
+    ]);
+    $entity->save();
+    $storage->resetCache([$entity->id()]);
+
+    // The computed date property of 'created' stays empty on the row that
+    // create() returns, even after save(), so a test reading it gets
+    // nothing. Loading the row from storage fills it in, and that matches
+    // what conversationThreads() returns to the rest of the code.
+    $row = $storage->load($entity->id());
+    assert($row instanceof NeuronMessageInterface);
+
+    return $row;
   }
 
   /**

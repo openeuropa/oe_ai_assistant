@@ -52,24 +52,4 @@ class AiEditorialFeedbackAccessControlHandler extends EntityAccessControlHandler
     };
   }
 
-  /**
-   * {@inheritdoc}
-   *
-   * There is no entity yet, so nothing points at the session the feedback
-   * will belong to. The caller passes it as $context['session'].
-   */
-  protected function checkCreateAccess(AccountInterface $account, array $context, $entity_bundle = NULL): AccessResult {
-    $admin_access = AccessResult::allowedIfHasPermission($account, 'administer ai editorial sessions');
-    if ($admin_access->isAllowed()) {
-      return $admin_access;
-    }
-
-    $session = $context['session'] ?? NULL;
-    if (!$session instanceof AiEditorialSessionInterface) {
-      return AccessResult::neutral();
-    }
-
-    return $session->access('view', $account, TRUE);
-  }
-
 }

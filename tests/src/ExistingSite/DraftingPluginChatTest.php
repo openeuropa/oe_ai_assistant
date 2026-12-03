@@ -605,44 +605,6 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
   }
 
   /**
-   * Seeds a neuron_message row hosted by the session, under a thread.
-   *
-   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
-   *   The session the row is stamped with.
-   * @param string $threadId
-   *   The thread the row belongs to.
-   * @param array $values
-   *   Field values, overriding the defaults below.
-   *
-   * @return \Drupal\ai_neuron\Entity\NeuronMessageInterface
-   *   The saved row.
-   */
-  private function seedNeuronRow(AiEditorialSessionInterface $session, string $threadId, array $values = []) {
-    static $counter = 0;
-    $counter++;
-
-    $storage = \Drupal::entityTypeManager()->getStorage('neuron_message');
-    $entity = $storage->create($values + [
-      'bundle' => 'editorial_session',
-      'oe_ai_session' => (int) $session->id(),
-      'thread_id' => $threadId,
-      'message_id' => 'msg_' . $counter,
-      'agent_id' => 'editorial',
-      'role' => 'user',
-      'turn' => $counter,
-      'complete' => TRUE,
-      'created' => \Drupal::time()->getCurrentTime(),
-    ]);
-    $entity->save();
-    $storage->resetCache([$entity->id()]);
-
-    // The 'created' field's computed date property is empty on the entity
-    // create() just built, even after save(); reloading is what later
-    // callers read through too (conversationThreads() loads fresh rows).
-    return $storage->load($entity->id());
-  }
-
-  /**
    * Tests that get-messages surfaces a draft_content tool call and result.
    *
    * The drafted fields are stored as the result of the draft_content call so

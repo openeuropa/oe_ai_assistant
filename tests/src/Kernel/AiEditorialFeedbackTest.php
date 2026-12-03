@@ -16,15 +16,6 @@ use PHPUnit\Framework\Attributes\Group;
 class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
 
   /**
-   * {@inheritdoc}
-   */
-  protected function setUp(): void {
-    parent::setUp();
-
-    $this->installEntitySchema('ai_editorial_feedback');
-  }
-
-  /**
    * Tests that each bundle carries the fields of its own kind of feedback.
    */
   public function testBundleFields(): void {

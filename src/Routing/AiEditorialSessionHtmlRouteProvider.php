@@ -117,7 +117,7 @@ class AiEditorialSessionHtmlRouteProvider extends AdminHtmlRouteProvider {
         '_controller' => '\Drupal\oe_ai_assistant\Controller\SessionFeedbackController::view',
         '_title_callback' => '\Drupal\oe_ai_assistant\Controller\SessionFeedbackController::title',
       ])
-      ->setRequirement('_permission', 'audit ai editorial session')
+      ->setRequirement('_permission', 'audit ai editorial session+administer ai editorial sessions')
       ->setRequirement('_entity_access', $entity_type_id . '.view')
       ->setOption('_admin_route', TRUE)
       ->setOption('parameters', [

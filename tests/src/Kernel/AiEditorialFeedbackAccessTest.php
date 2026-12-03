@@ -17,15 +17,6 @@ use PHPUnit\Framework\Attributes\Group;
 class AiEditorialFeedbackAccessTest extends AiEditorialSessionKernelTestBase {
 
   /**
-   * {@inheritdoc}
-   */
-  protected function setUp(): void {
-    parent::setUp();
-
-    $this->installEntitySchema('ai_editorial_feedback');
-  }
-
-  /**
    * Tests who may read, edit and delete a feedback.
    */
   public function testFeedbackAccess(): void {
@@ -70,26 +61,7 @@ class AiEditorialFeedbackAccessTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
-   * Tests that creating feedback follows view access on its session.
-   */
-  public function testCreateAccess(): void {
-    $owner = $this->createUser();
-    $other = $this->createUser();
-    $auditor = $this->createUser(['audit ai editorial session']);
-
-    $session = $this->createSession($owner);
-    $handler = $this->container->get('entity_type.manager')
-      ->getAccessControlHandler('ai_editorial_feedback');
-
-    $this->assertTrue($handler->createAccess('message', $owner, ['session' => $session]));
-    $this->assertTrue($handler->createAccess('message', $auditor, ['session' => $session]));
-    $this->assertFalse($handler->createAccess('message', $other, ['session' => $session]));
-    // A caller that passes no session gets no access.
-    $this->assertFalse($handler->createAccess('message', $owner));
-  }
-
-  /**
-   * Tests that the auditor permission opens a session somebody else started.
+   * Tests that an auditor reads a session somebody else started, no more.
    */
   public function testAuditorSessionAccess(): void {
     $owner = $this->createUser();
@@ -99,7 +71,7 @@ class AiEditorialFeedbackAccessTest extends AiEditorialSessionKernelTestBase {
     $session = $this->createSession($owner);
 
     $this->assertTrue($session->access('view', $auditor));
-    $this->assertTrue($session->access('update', $auditor));
+    $this->assertFalse($session->access('update', $auditor));
     $this->assertFalse($session->access('delete', $auditor));
     $this->assertFalse($session->access('view', $other));
   }

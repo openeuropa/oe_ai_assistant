@@ -605,7 +605,10 @@ export interface components {
             /** @description What made the reply good or bad. */
             remark?: string;
         };
-        DraftingSaveFeedbackOnDraftRequest: {
+        /** @description An evaluation of a saved draft. It must carry at least one of quality, issues and remark. */
+        DraftingSaveFeedbackOnDraftRequest: components["schemas"]["DraftingSaveFeedbackOnDraftValues"] & (unknown | unknown | unknown);
+        /** @description The fields of an evaluation of a saved draft. */
+        DraftingSaveFeedbackOnDraftValues: {
             /** @description The editorial session that holds the message. */
             sessionId: string;
             /** @description UUID of the stored message that saved the draft. */
@@ -618,7 +621,7 @@ export interface components {
             issues?: components["schemas"]["DraftingFeedbackIssue"][];
             /** @description Anything else about the draft. */
             remark?: string;
-        } | unknown | unknown | unknown;
+        };
         DraftingDeleteFeedbackRequest: {
             /** @description The editorial session that holds the message. */
             sessionId: string;
