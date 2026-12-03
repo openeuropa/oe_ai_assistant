@@ -111,9 +111,9 @@ class AiEditorialSessionAccessControlHandler extends EntityAccessControlHandler 
       AccessResult::allowedIf((int) $entity->getOwnerId() === (int) $account->id())->cachePerUser()
     );
 
-    // Neutral, not forbidden: a forbidden here would beat an allowed from
-    // hook_ai_editorial_session_access() and lock other modules out.
-    return $access->isAllowed() ? $access : AccessResult::neutral()->inheritCacheability($access);
+    // Never forbidden, so hook_ai_editorial_session_access() can still grant
+    // access on its own.
+    return $access;
   }
 
 }
