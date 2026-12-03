@@ -56,6 +56,15 @@ final class PatchedVercelAIAdapter extends VercelAIAdapter {
       return;
     }
 
+    // The previous message leaves its text part open, and the parent closes
+    // it only on the next chunk. That text-end would then arrive after the
+    // start frame below, inside the message opening here.
+    yield from $this->closeParts();
+
+    // The next chunk of this message goes through the parent, which opens a
+    // message while started is false. A second start under the same id
+    // makes the client drop the open text part.
+    $this->started = TRUE;
     $this->messageId = $messageId;
     yield new ProtocolEvent('start', ['messageId' => $messageId]);
   }

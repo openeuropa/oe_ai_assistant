@@ -8,7 +8,7 @@
  */
 
 import { Check, Pencil, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -81,6 +81,9 @@ export function RatingPanel({
   error,
 }: RatingPanelProps) {
   const [draft, setDraft] = useState(remark ?? "");
+  // Panels on two messages can stand open at once. A fixed id on the
+  // remark field would then point one label at the other panel's field.
+  const remarkId = useId();
 
   return (
     <div
@@ -117,13 +120,13 @@ export function RatingPanel({
       {isEditing ? (
         <div className="mt-2">
           <label
-            htmlFor="rating-remark"
+            htmlFor={remarkId}
             className="mb-1 block text-xs text-gray-500"
           >
             Remark (optional)
           </label>
           <Textarea
-            id="rating-remark"
+            id={remarkId}
             value={draft}
             maxLength={REMARK_MAX_LENGTH}
             placeholder="What made this answer good or bad?"

@@ -9,8 +9,8 @@
  */
 
 import { getConfig } from "@/config";
-import type { Feedback } from "@/plugins/drafting/feedback";
 import { apiFetch } from "./csrf-token";
+import type { components } from "./schema";
 
 /** A tool call stored on a transcript message (OpenAI render shape). */
 export interface SessionToolCall {
@@ -44,7 +44,7 @@ export interface SessionMessage {
   /** RFC 3339 creation timestamp of the entry. */
   at?: string;
   /** The feedback on this message the current user may see. */
-  feedback?: Feedback[];
+  feedback?: components["schemas"]["DraftingFeedback"][];
 }
 
 /**

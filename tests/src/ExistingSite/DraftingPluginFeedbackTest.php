@@ -171,6 +171,63 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
+   * A reply that also calls a tool takes a rating on the words it carries.
+   */
+  public function testRatingOnAReplyThatCallsTheSaveTool(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+
+    // Neuron stores a reply that also calls a tool as one row, with the
+    // words in the content and the call in the meta.
+    $reply = $this->createRow($session, 'assistant', [
+      'content' => json_encode([['type' => 'text', 'content' => 'I am saving it now.']], JSON_THROW_ON_ERROR),
+      'meta' => json_encode([
+        'type' => 'tool_call',
+        'tools' => [
+          ['name' => SaveDraftNeuronTool::TOOL_ID, 'callId' => 'call_save_9'],
+        ],
+      ], JSON_THROW_ON_ERROR),
+    ]);
+
+    $saved = $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'messageId' => $reply->get('message_id')->value,
+      'type' => 'message',
+      'rating' => 'up',
+    ]);
+    $this->assertSame('up', $saved['rating']);
+  }
+
+  /**
+   * A step that saved two drafts takes an evaluation of each of them.
+   */
+  public function testEvaluationsOfTwoSavesInOneRow(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+    $this->createSaveResult($session, '2.1', [self::SAVE_CALL_ID, 'call_save_2']);
+
+    $first = $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'toolCallId' => self::SAVE_CALL_ID,
+      'type' => 'draft',
+      'quality' => 4,
+    ]);
+    $second = $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'toolCallId' => 'call_save_2',
+      'type' => 'draft',
+      'quality' => 2,
+    ]);
+
+    $this->assertSame(self::SAVE_CALL_ID, $first['toolCallId']);
+    $this->assertSame('call_save_2', $second['toolCallId']);
+    $this->assertNotSame($first['id'], $second['id']);
+    $this->assertCount(2, $this->feedbackOf($session));
+  }
+
+  /**
    * The transcript carries the row id and the feedback of each message.
    */
   public function testGetMessagesCarriesFeedback(): void {
@@ -276,17 +333,17 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   /**
    * Writes the tool result row that saving a draft leaves in the thread.
    */
-  protected function createSaveResult(AiEditorialSessionInterface $session, string $version): NeuronMessageInterface {
+  protected function createSaveResult(AiEditorialSessionInterface $session, string $version, array $callIds = [self::SAVE_CALL_ID]): NeuronMessageInterface {
+    $tools = array_map(static fn (string $callId): array => [
+      'name' => SaveDraftNeuronTool::TOOL_ID,
+      'callId' => $callId,
+      'result' => json_encode(['version' => $version, 'nodeId' => '1'], JSON_THROW_ON_ERROR),
+    ], $callIds);
+
     return $this->createRow($session, 'user', [
       'meta' => json_encode([
         'type' => 'tool_call_result',
-        'tools' => [
-          [
-            'name' => SaveDraftNeuronTool::TOOL_ID,
-            'callId' => self::SAVE_CALL_ID,
-            'result' => json_encode(['version' => $version, 'nodeId' => '1'], JSON_THROW_ON_ERROR),
-          ],
-        ],
+        'tools' => $tools,
       ], JSON_THROW_ON_ERROR),
     ]);
   }

@@ -54,9 +54,10 @@ export function DraftFeedbackFooter({
 
   /** Opens the panel of an author, or closes the one already open. */
   const toggle = (userId: string) => {
-    const isSame = openUserId === userId && !isEditing;
-    setOpenUserId(isSame ? null : userId);
-    setIsEditing(false);
+    // Nothing but the form holds what the editor typed, so closing it
+    // throws those words away. A click on an avatar only moves the panel
+    // and leaves the form open.
+    setOpenUserId(openUserId === userId ? null : userId);
   };
 
   /** Opens the form, empty or on what the reader submitted before. */
@@ -137,7 +138,7 @@ export function DraftFeedbackFooter({
         />
       )}
 
-      {!isEditing && open && (
+      {open && !(isEditing && open.own) && (
         <EvaluationPanel
           entry={open}
           colorClass={colorOf(open.userId)}

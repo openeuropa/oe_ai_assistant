@@ -136,6 +136,11 @@ class AiEditorialFeedback extends ContentEntityBase implements AiEditorialFeedba
       ->setSetting('target_type', 'neuron_message')
       ->setRequired(TRUE);
 
+    $fields['tool_call_id'] = BaseFieldDefinition::create('string')
+      ->setLabel(t('Tool call'))
+      ->setDescription(t('The save call an evaluation is about. A rating carries none.'))
+      ->setSetting('max_length', 255);
+
     $fields['created'] = BaseFieldDefinition::create('created')
       ->setLabel(t('Created'))
       ->setDescription(t('The time the feedback was first given.'))

@@ -7,7 +7,7 @@
  */
 
 import { Sparkles, Star } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { FeedbackIssue } from "../feedback";
@@ -88,6 +88,10 @@ export function EvaluationForm({
   const [issues, setIssues] = useState<FeedbackIssue[]>(initial?.issues ?? []);
   const [remark, setRemark] = useState(initial?.remark ?? "");
   const [isEmpty, setIsEmpty] = useState(false);
+  // Two save cards can stand open in one session, each with its own form.
+  // A fixed id on the remark field would then point one label at the
+  // field of the other card.
+  const remarkId = useId();
 
   const values = { quality, issues, remark };
 
@@ -159,14 +163,14 @@ export function EvaluationForm({
 
       <div className="mt-4">
         <label
-          htmlFor="evaluation-remark"
+          htmlFor={remarkId}
           className="mb-2 block text-sm font-semibold text-gray-700"
         >
           Additional feedback{" "}
           <span className="font-normal text-gray-500">(optional)</span>
         </label>
         <Textarea
-          id="evaluation-remark"
+          id={remarkId}
           value={remark}
           maxLength={REMARK_MAX_LENGTH}
           placeholder="Anything else we should know?"

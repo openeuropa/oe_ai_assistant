@@ -192,7 +192,12 @@ export function MessageRating({
 
       {panel && (
         <div className="w-full">
-          <RatingPanel {...panel} />
+          {/*
+            RatingPanel seeds its remark field once and holds the reader's
+            typing after that. Without a key, React reuses the element and
+            another author's remark stays in the reader's form.
+          */}
+          <RatingPanel key={chosen !== null ? "own" : openUserId} {...panel} />
         </div>
       )}
     </>
