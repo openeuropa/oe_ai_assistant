@@ -119,8 +119,8 @@ export function EvaluationForm({
             Evaluate the AI-generated content
           </h4>
           <p className="mt-0.5 text-sm text-gray-500">
-            Help us improve future generations. Rate the draft and name what it
-            got wrong. The remark is optional.
+            Help us improve future generations. The quality and the issues are
+            required.
           </p>
         </div>
       </div>

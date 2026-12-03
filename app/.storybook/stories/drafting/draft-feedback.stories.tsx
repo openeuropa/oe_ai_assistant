@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Save } from "lucide-react";
 import { useState } from "react";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import { DraftFeedbackFooter } from "../../../src/plugins/drafting/components/draft-feedback-footer";
 import { EvaluationForm } from "../../../src/plugins/drafting/components/evaluation-form";
 import { EvaluationPanel } from "../../../src/plugins/drafting/components/evaluation-panel";
@@ -108,9 +108,7 @@ export const Form: Story = {
     await userEvent.click(
       canvas.getByRole("checkbox", { name: /terminology/i }),
     );
-    await waitFor(async () => {
-      await expect(submit).toBeEnabled();
-    });
+    await expect(submit).toBeEnabled();
   },
 };
 

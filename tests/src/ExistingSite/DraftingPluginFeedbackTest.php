@@ -100,7 +100,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
-   * The request schema refuses a mixed body and one with no feedback in it.
+   * The request schema refuses a mixed body and an incomplete evaluation.
    */
   public function testSchemaRefusesMixedBodies(): void {
     $user = $this->createUser(['use oe ai assistant']);
@@ -129,7 +129,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     // The draft branch requires a quality and at least one issue.
     $nothing = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $reply->get('message_id')->value,
+      'toolCallId' => 'call_save_1',
       'type' => 'draft',
     ]);
     $this->assertSame(400, $nothing['status']);
