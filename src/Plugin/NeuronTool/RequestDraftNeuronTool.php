@@ -25,9 +25,11 @@ use NeuronAI\Workflow\Workflow;
 #[NeuronTool(
   id: RequestDraftNeuronTool::TOOL_ID,
   description: 'Drafts the content of every field group and stores it as the next draft.'
-  . ' Call it once, when the editor is ready for a draft. The result names the'
-  . ' draft ("Draft 1.0", "Draft 2.0", and so on) and gives its version;'
-  . ' drafting_get_history lists the drafts of this session.',
+  . ' Call it once for each draft the editor asks for, in the same reply. The'
+  . ' result names the draft ("Draft 1.0", "Draft 2.0", and so on) and gives its'
+  . ' version; drafting_get_history lists the drafts of this session. Report a'
+  . ' draft as ready only when the result carries one; on error, the result'
+  . ' names which group failed.',
   label: new TranslatableMarkup('Draft content'),
   context_definitions: [
     'session' => new EntityContextDefinition(
@@ -39,7 +41,7 @@ use NeuronAI\Workflow\Workflow;
 final class RequestDraftNeuronTool extends WorkflowNeuronToolBase {
 
   /**
-   * The id this tool is registered under.
+   * The ID this tool is registered under.
    */
   public const string TOOL_ID = 'drafting_draft_content';
 
@@ -66,8 +68,8 @@ final class RequestDraftNeuronTool extends WorkflowNeuronToolBase {
       ToolProperty::make(
         'brief',
         PropertyType::STRING,
-        'What the editor asked for and how they want it, written for a'
-        . ' drafter that cannot see this conversation: the angle they want,'
+        'What the editor asked for, in their own words and adding nothing, written'
+        . ' for a drafter that cannot see this conversation: the angle they want,'
         . ' and anything they told you to include or leave out. Carry their'
         . ' intent and nothing else. Never name, describe or quote the'
         . ' attached material: the drafter reads whatever the session holds'

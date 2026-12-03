@@ -28,7 +28,9 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   description: 'Saves a stored draft of this session as an unpublished revision of the content'
   . ' item. The editor confirms on the card before anything is written. Call it with the'
   . ' version of the draft ("Draft 2.0" is version "2.0"). Report what the result says: a nodeId'
-  . ' means saved, an error means not saved.',
+  . ' means saved, an error means not saved, and a cancelled call means the editor chose not'
+  . ' to save it. Never say a draft is saved before the result arrives. A cancelled call'
+  . ' applies to that request only; call it again when the editor asks to save again.',
   label: new TranslatableMarkup('Save draft'),
   context_definitions: [
     'session' => new EntityContextDefinition(
@@ -40,7 +42,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 final class SaveDraftNeuronTool extends NeuronToolPluginBase {
 
   /**
-   * The id this tool is registered under.
+   * The ID this tool is registered under.
    */
   public const string TOOL_ID = 'drafting_save_draft';
 
@@ -128,7 +130,7 @@ final class SaveDraftNeuronTool extends NeuronToolPluginBase {
    *   The version the call names.
    *
    * @return array|null
-   *   The draft's fields and template id, or NULL when there is none.
+   *   The draft's fields and template ID, or NULL when there is none.
    */
   private function draftWithFields(mixed $version): ?array {
     $draft = $this->getContextValue('session')->getDraftContent((string) $version);
