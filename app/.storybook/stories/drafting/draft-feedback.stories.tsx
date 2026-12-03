@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Save } from "lucide-react";
 import { useState } from "react";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { DraftFeedbackFooter } from "../../../src/plugins/drafting/components/draft-feedback-footer";
 import { EvaluationForm } from "../../../src/plugins/drafting/components/evaluation-form";
 import { EvaluationPanel } from "../../../src/plugins/drafting/components/evaluation-panel";
@@ -93,6 +94,24 @@ export const Form: Story = {
       <EvaluationForm onSubmit={() => {}} onSkip={() => {}} />
     </div>
   ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const submit = canvas.getByRole("button", { name: /submit feedback/i });
+
+    // The form needs a quality and at least one issue, so the submit
+    // button stays disabled while either one is missing.
+    await expect(submit).toBeDisabled();
+
+    await userEvent.click(canvas.getByRole("button", { name: /4 out of 5/i }));
+    await expect(submit).toBeDisabled();
+
+    await userEvent.click(
+      canvas.getByRole("checkbox", { name: /terminology/i }),
+    );
+    await waitFor(async () => {
+      await expect(submit).toBeEnabled();
+    });
+  },
 };
 
 /** The form reopened by its author, carrying what they submitted. */
@@ -120,7 +139,7 @@ export const FormWithError: Story = {
   render: () => (
     <div className="max-w-[640px] bg-white p-4">
       <EvaluationForm
-        initial={{ quality: 3, issues: [], remark: "" }}
+        initial={{ quality: 3, issues: ["accuracy"], remark: "" }}
         error="The feedback could not be saved. Try again."
         onSubmit={() => {}}
         onSkip={() => {}}

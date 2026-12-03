@@ -205,8 +205,6 @@ components:
       $ref: "plugins/drafting/schemas.yaml#/DraftingSaveFeedbackOnMessageRequest"
     DraftingSaveFeedbackOnDraftRequest:
       $ref: "plugins/drafting/schemas.yaml#/DraftingSaveFeedbackOnDraftRequest"
-    DraftingSaveFeedbackOnDraftValues:
-      $ref: "plugins/drafting/schemas.yaml#/DraftingSaveFeedbackOnDraftValues"
     DraftingDeleteFeedbackRequest:
       $ref: "plugins/drafting/schemas.yaml#/DraftingDeleteFeedbackRequest"
     DraftingDeleteFeedbackOnMessageRequest:

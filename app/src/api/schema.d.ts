@@ -607,10 +607,8 @@ export interface components {
             /** @description What made the reply good or bad. */
             remark?: string;
         };
-        /** @description An evaluation of a saved draft. It must carry at least one of quality, issues and remark. */
-        DraftingSaveFeedbackOnDraftRequest: components["schemas"]["DraftingSaveFeedbackOnDraftValues"] & (unknown | unknown | unknown);
-        /** @description The fields of an evaluation of a saved draft. */
-        DraftingSaveFeedbackOnDraftValues: {
+        /** @description An evaluation of a saved draft. It must have a quality and at least one issue. The remark is optional. */
+        DraftingSaveFeedbackOnDraftRequest: {
             /** @description The editorial session that holds the message. */
             sessionId: string;
             /** @description The save call the evaluation is about. The card holds it from the moment the call is made, so a draft saved in this turn takes an evaluation without waiting for a reload. */
@@ -618,9 +616,9 @@ export interface components {
             /** @enum {string} */
             type: "draft";
             /** @description The overall quality of the draft, from 1 to 5. */
-            quality?: number;
+            quality: number;
             /** @description What the editor found wrong with the draft. */
-            issues?: components["schemas"]["DraftingFeedbackIssue"][];
+            issues: components["schemas"]["DraftingFeedbackIssue"][];
             /** @description Anything else about the draft. */
             remark?: string;
         };

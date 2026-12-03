@@ -2,8 +2,9 @@
  * The form that evaluates a draft the session saved.
  *
  * It opens inline under the save card, not in a dialog, so the editor can
- * still see the draft in the artifact pane while they judge it. Every field
- * is optional on its own, and a submission with nothing in it is refused.
+ * still see the draft in the artifact pane while they judge it. The submit
+ * button stays disabled until the editor picks a quality and ticks an
+ * issue. The remark is optional.
  */
 
 import { Sparkles, Star } from "lucide-react";
@@ -13,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { FeedbackIssue } from "../feedback";
 import {
   FEEDBACK_ISSUES,
-  hasEvaluationValues,
+  isEvaluationComplete,
   REMARK_MAX_LENGTH,
 } from "../feedback";
 
@@ -87,13 +88,13 @@ export function EvaluationForm({
   const [quality, setQuality] = useState(initial?.quality);
   const [issues, setIssues] = useState<FeedbackIssue[]>(initial?.issues ?? []);
   const [remark, setRemark] = useState(initial?.remark ?? "");
-  const [isEmpty, setIsEmpty] = useState(false);
   // Two save cards can stand open in one session, each with its own form.
   // A fixed id on the remark field would then point one label at the
   // field of the other card.
   const remarkId = useId();
 
   const values = { quality, issues, remark };
+  const isComplete = isEvaluationComplete(values);
 
   /** Adds or removes one issue. */
   const toggleIssue = (key: FeedbackIssue) => {
@@ -104,14 +105,8 @@ export function EvaluationForm({
     );
   };
 
-  /** Sends the evaluation, or reports that there is nothing to send. */
+  /** Sends the evaluation, with the remark trimmed. */
   const submit = () => {
-    if (!hasEvaluationValues(values)) {
-      setIsEmpty(true);
-
-      return;
-    }
-    setIsEmpty(false);
     void onSubmit({ ...values, remark: remark.trim() });
   };
 
@@ -124,21 +119,22 @@ export function EvaluationForm({
             Evaluate the AI-generated content
           </h4>
           <p className="mt-0.5 text-sm text-gray-500">
-            Help us improve future generations. All fields are optional.
+            Help us improve future generations. Rate the draft and name what it
+            got wrong. The remark is optional.
           </p>
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <span className="text-sm font-semibold text-gray-700">
-          Overall quality
+          Overall quality <span className="text-red-700">*</span>
         </span>
         <Stars quality={quality} onPick={setQuality} />
       </div>
 
       <fieldset className="mt-6">
         <legend className="text-sm font-semibold text-gray-700">
-          Issues encountered{" "}
+          Issues encountered <span className="text-red-700">*</span>{" "}
           <span className="font-normal text-gray-500">
             (select all that apply)
           </span>
@@ -196,7 +192,7 @@ export function EvaluationForm({
           <Button
             size="sm"
             className="cursor-pointer"
-            disabled={isSaving}
+            disabled={isSaving || !isComplete}
             onClick={submit}
           >
             {isSaving
@@ -208,9 +204,9 @@ export function EvaluationForm({
         </span>
       </div>
 
-      {(isEmpty || error) && (
+      {error && (
         <p role="alert" className="mt-2 text-right text-xs text-red-700">
-          {error ?? "Give a rating, an issue or a remark before submitting."}
+          {error}
         </p>
       )}
     </div>

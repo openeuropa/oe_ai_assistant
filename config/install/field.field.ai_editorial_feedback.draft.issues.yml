@@ -12,7 +12,7 @@ entity_type: ai_editorial_feedback
 bundle: draft
 label: 'Issues encountered'
 description: 'What was wrong with the draft.'
-required: false
+required: true
 translatable: false
 default_value: {  }
 default_value_callback: ''

@@ -126,13 +126,29 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     ]);
     $this->assertSame(400, $empty['status']);
 
-    // The draft branch requires a quality, an issue or a remark.
+    // The draft branch requires a quality and at least one issue.
     $nothing = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
       'messageId' => $reply->get('message_id')->value,
       'type' => 'draft',
     ]);
     $this->assertSame(400, $nothing['status']);
+
+    $noIssue = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'toolCallId' => 'call_save_1',
+      'type' => 'draft',
+      'quality' => 3,
+    ]);
+    $this->assertSame(400, $noIssue['status']);
+
+    $noQuality = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'toolCallId' => 'call_save_1',
+      'type' => 'draft',
+      'issues' => ['accuracy'],
+    ]);
+    $this->assertSame(400, $noQuality['status']);
   }
 
   /**
@@ -158,6 +174,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
       'toolCallId' => 'call_nothing_saved_this',
       'type' => 'draft',
       'quality' => 3,
+      'issues' => ['accuracy'],
     ]);
     $this->assertSame(404, $evaluationOnNoCall['status']);
 
@@ -173,7 +190,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   /**
    * A reply that also calls a tool takes a rating on the words it carries.
    */
-  public function testRatingOnAReplyThatCallsTheSaveTool(): void {
+  public function testRatingOnTheReplyThatCallsTheSaveTool(): void {
     $user = $this->createUser(['use oe ai assistant']);
     $this->loginUser($user);
     $session = $this->createSession($user);
@@ -213,12 +230,14 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
       'toolCallId' => self::SAVE_CALL_ID,
       'type' => 'draft',
       'quality' => 4,
+      'issues' => ['layout'],
     ]);
     $second = $this->saveFeedback([
       'sessionId' => $session->id(),
       'toolCallId' => 'call_save_2',
       'type' => 'draft',
       'quality' => 2,
+      'issues' => ['accuracy'],
     ]);
 
     $this->assertSame(self::SAVE_CALL_ID, $first['toolCallId']);
