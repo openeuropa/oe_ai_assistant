@@ -67,6 +67,7 @@ abstract class AiEditorialSessionKernelTestBase extends KernelTestBase {
     $this->installEntitySchema('node');
     $this->installEntitySchema('ai_editorial_session');
     $this->installEntitySchema('ai_editorial_session_activity');
+    $this->installEntitySchema('ai_editorial_feedback');
     $this->installEntitySchema('neuron_message');
     $this->installSchema('ai_neuron', ['neuron_workflow_store']);
 
