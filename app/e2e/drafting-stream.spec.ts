@@ -363,3 +363,69 @@ test.describe("Drafting text streaming", () => {
     await expect(page.getByText("EU AI Act briefing note.pdf")).toBeVisible();
   });
 });
+
+test("desktop preview uses desktop media queries and the workspace adapts", async ({
+  page,
+}) => {
+  await mockApiRoutes(page);
+  await page.route("**/api/plugins/drafting/get-messages", (route) =>
+    route.fulfill({
+      json: {
+        messages: [
+          {
+            role: "assistant",
+            toolCalls: [
+              {
+                function: { name: "drafting_draft_content" },
+                result: { version: "1.0", fields: { title: "Preview test" } },
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/plugins/drafting/preview?**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><html><body>Desktop preview</body></html>",
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/drafting");
+  const frame = page.frameLocator('iframe[title="Live preview"]');
+  await expect(frame.locator("body")).toHaveText("Desktop preview");
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    1440,
+  );
+  const slider = page.getByRole("slider", { name: "Preview width" });
+  await expect(slider).toBeVisible();
+  const preview = page.locator('iframe[title="Live preview"]');
+  const initial = await preview.boundingBox();
+  await slider.focus();
+  await slider.press("ArrowLeft");
+  await expect(slider).toHaveValue("59");
+  await expect
+    .poll(async () => (await preview.boundingBox())?.width)
+    .toBeLessThan(initial!.width);
+  // Resizing the pane never changes the selected device's media queries.
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    1440,
+  );
+  await page.getByRole("button", { name: "Tablet (768px)" }).click();
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    768,
+  );
+  await page.getByRole("button", { name: "Mobile (375px)" }).click();
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    375,
+  );
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect(slider).toBeHidden();
+  const chat = await page.getByRole("textbox").boundingBox();
+  const stackedPreview = await preview.boundingBox();
+  expect(stackedPreview!.y).toBeGreaterThan(chat!.y);
+  expect(
+    await page.locator("body").evaluate((body) => body.scrollWidth),
+  ).toBeLessThanOrEqual(600);
+});
