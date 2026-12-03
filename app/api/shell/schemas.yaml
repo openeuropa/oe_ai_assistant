@@ -107,6 +107,11 @@ GetMessagesResponse:
           userName: [userId]
           userId: [userName]
         properties:
+          id:
+            type: string
+            description: >
+              UUID of the stored row. A client addresses a message by this
+              id, for example to give feedback on it.
           role:
             type: string
             description: The message role ("user" or "assistant").
@@ -127,6 +132,14 @@ GetMessagesResponse:
           at:
             type: string
             description: RFC 3339 time the message was stored.
+          feedback:
+            type: array
+            description: >
+              The feedback on this message the caller may see: their own,
+              or everyone's for a user who may audit the session. Plugins
+              that collect no feedback leave the property out.
+            items:
+              $ref: "../openapi.yaml#/components/schemas/DraftingFeedback"
           toolCalls:
             type: array
             description: >

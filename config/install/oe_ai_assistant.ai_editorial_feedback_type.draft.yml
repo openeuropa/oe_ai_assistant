@@ -1,0 +1,6 @@
+langcode: en
+status: true
+dependencies: {  }
+id: draft
+label: Draft
+description: 'A rating of one saved draft: overall quality, the issues found and a comment.'

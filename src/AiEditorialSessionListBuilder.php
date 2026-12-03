@@ -248,6 +248,17 @@ class AiEditorialSessionListBuilder extends EntityListBuilder {
       }
     }
 
+    if ($entity->hasLinkTemplate('feedback')) {
+      $feedback_url = $entity->toUrl('feedback');
+      if ($feedback_url->access()) {
+        $operations['feedback'] = [
+          'title' => $this->t('Feedback'),
+          'weight' => 7,
+          'url' => $feedback_url,
+        ];
+      }
+    }
+
     return $operations;
   }
 

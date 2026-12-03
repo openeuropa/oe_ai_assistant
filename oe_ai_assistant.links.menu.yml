@@ -25,3 +25,10 @@ entity.ai_drafting_template.collection:
   parent: oe_ai_assistant.admin_settings
   route_name: entity.ai_drafting_template.collection
   weight: 30
+
+entity.ai_editorial_feedback_type.collection:
+  title: 'AI Editorial Feedback Types'
+  description: 'Manage the kinds of feedback users can give, and the fields they collect.'
+  parent: oe_ai_assistant.admin_settings
+  route_name: entity.ai_editorial_feedback_type.collection
+  weight: 40

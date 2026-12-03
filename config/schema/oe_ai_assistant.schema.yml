@@ -20,6 +20,23 @@ oe_ai_assistant.ai_editorial_session_type.*:
       type: uuid
       label: 'UUID'
 
+oe_ai_assistant.ai_editorial_feedback_type.*:
+  type: config_entity
+  label: 'AI editorial feedback type'
+  mapping:
+    id:
+      type: machine_name
+      label: 'ID'
+    label:
+      type: label
+      label: 'Label'
+    uuid:
+      type: uuid
+      label: 'UUID'
+    description:
+      type: text
+      label: 'Description'
+
 oe_ai_assistant.ai_drafting_template.*:
   type: config_entity
   label: 'AI Drafting Template'

@@ -1,0 +1,35 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - oe_ai_assistant
+    - options
+id: ai_editorial_feedback.issues
+field_name: issues
+entity_type: ai_editorial_feedback
+type: list_string
+settings:
+  allowed_values:
+    -
+      value: accuracy
+      label: 'Accuracy and completeness towards briefing'
+    -
+      value: terminology
+      label: 'Terminology and language quality'
+    -
+      value: layout
+      label: 'Page template support / layout'
+    -
+      value: det_subjects
+      label: 'DET subjects suggestions'
+    -
+      value: other
+      label: Other
+  allowed_values_function: ''
+module: options
+locked: false
+cardinality: -1
+translatable: false
+indexes: {  }
+persist_with_no_fields: false
+custom_storage: false

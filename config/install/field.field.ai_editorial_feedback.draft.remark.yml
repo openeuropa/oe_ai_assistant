@@ -1,0 +1,18 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.ai_editorial_feedback.remark
+    - oe_ai_assistant.ai_editorial_feedback_type.draft
+id: ai_editorial_feedback.draft.remark
+field_name: remark
+entity_type: ai_editorial_feedback
+bundle: draft
+label: 'Additional feedback'
+description: 'Anything else about the draft.'
+required: false
+translatable: false
+default_value: {  }
+default_value_callback: ''
+settings: {  }
+field_type: string_long
