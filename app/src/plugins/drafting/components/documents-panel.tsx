@@ -100,8 +100,8 @@ export function DocumentsPanel({
             Choose files to upload
           </p>
           <p className="mt-1 text-xs text-gray-500">
-            {formatExtensions(extensions)}up to {MAX_FILES_PER_SELECTION} files
-            at a time
+            Documents save automatically. {formatExtensions(extensions)}up to{" "}
+            {MAX_FILES_PER_SELECTION} files at a time
           </p>
         </button>
         <input
@@ -162,17 +162,25 @@ export function DocumentsPanel({
                   <p className="text-xs text-gray-500">
                     {formatFileSize(upload.size)}
                   </p>
+                  {upload.status === "uploading" && (
+                    <output className="block text-xs text-blue-700">
+                      Uploading and saving…
+                    </output>
+                  )}
                   {upload.status === "uploading" ? (
                     // Indeterminate bar: fetch exposes no upload progress.
                     <div
                       role="progressbar"
                       aria-label={`Uploading ${upload.title}`}
+                      aria-valuetext="Uploading and saving document"
                       className="h-1 w-full overflow-hidden rounded-full bg-blue-100"
                     >
                       <div className="h-full w-1/3 animate-upload-progress rounded-full bg-blue-500" />
                     </div>
                   ) : (
-                    <p className="text-xs text-red-700">{upload.error}</p>
+                    <p role="alert" className="text-xs text-red-700">
+                      Could not save: {upload.error}
+                    </p>
                   )}
                 </div>
                 {upload.status === "error" && (
@@ -201,6 +209,9 @@ export function DocumentsPanel({
                     {document.meta.type.toUpperCase()} -{" "}
                     {formatFileSize(document.meta.size)}
                   </p>
+                  <output className="block text-xs font-medium text-green-700">
+                    Saved to this session
+                  </output>
                   {/* Extraction progress; a failed document offers a retry. */}
                   <div className="flex items-center gap-2">
                     <DocumentStatusBadge status={document.status} />
