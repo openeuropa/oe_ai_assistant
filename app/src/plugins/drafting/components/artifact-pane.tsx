@@ -3,14 +3,15 @@
  *
  * Wraps the right-hand artifact area. Expanded, it takes the artifact
  * share of the workspace width and hosts the pane body (content table or
- * plan steps). Collapsed, it animates down to zero width so the chat
- * reclaims the whole workspace; expanding it again is done from the
+ * plan steps). A slider adjusts its share on wide screens; narrow
+ * workspaces stack it below the chat. Collapsing lets the chat reclaim
+ * the whole workspace; expanding it again is done from the
  * version tabs in the draft rail. The collapse flag lives in the
  * drafting store slice and is transient: every session load starts from
  * the expanded default.
  */
 
-import { type ReactNode, useEffect } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { setDraftingState, useDraftingSlice } from "../store";
 
 interface ArtifactPaneProps {
@@ -24,6 +25,7 @@ interface ArtifactPaneProps {
 }
 
 export function ArtifactPane({ canCollapse, children }: ArtifactPaneProps) {
+  const [width, setWidth] = useState(60);
   const { isArtifactCollapsed } = useDraftingSlice();
 
   // Escape collapses the expanded pane. Open modals own the Escape key:
@@ -48,10 +50,26 @@ export function ArtifactPane({ canCollapse, children }: ArtifactPaneProps) {
 
   return (
     <div
-      className={`flex min-h-0 flex-col overflow-hidden transition-[width] duration-300 ease-in-out ${
-        isArtifactCollapsed ? "w-0" : "w-1/2 border-l border-gray-200 bg-white"
+      style={{ "--artifact-width": `${width}%` } as CSSProperties}
+      className={`flex min-h-0 min-w-0 flex-col overflow-hidden ${
+        isArtifactCollapsed
+          ? "hidden"
+          : "min-h-80 flex-1 border-t border-gray-200 bg-white @min-[900px]/workspace:min-h-0 @min-[900px]/workspace:w-[var(--artifact-width)] @min-[900px]/workspace:max-w-[calc(100%-320px)] @min-[900px]/workspace:flex-none @min-[900px]/workspace:border-t-0 @min-[900px]/workspace:border-l"
       }`}
     >
+      <label className="hidden shrink-0 items-center justify-end gap-2 border-b border-gray-200 px-4 py-1 text-xs text-gray-600 @min-[900px]/workspace:flex">
+        Preview width
+        <input
+          type="range"
+          aria-label="Preview width"
+          min={35}
+          max={70}
+          value={width}
+          onChange={(event) => setWidth(Number(event.target.value))}
+          className="w-28 cursor-ew-resize accent-blue-600"
+        />
+        <span className="w-8">{width}%</span>
+      </label>
       {children}
     </div>
   );

@@ -47,10 +47,11 @@ type PreviewTab = "live" | "data";
 type ViewportSize = "mobile" | "tablet" | "desktop";
 
 /**
- * Iframe width per viewport preset, in CSS pixels. Desktop has no
- * entry: it fills the available pane width.
+ * Iframe width per viewport preset, in CSS pixels. Desktop uses a real
+ * desktop viewport, scaled to fit the pane.
  */
-const VIEWPORT_WIDTHS: Partial<Record<ViewportSize, number>> = {
+const VIEWPORT_WIDTHS: Record<ViewportSize, number> = {
+  desktop: 1440,
   mobile: 375,
   tablet: 768,
 };
@@ -105,7 +106,7 @@ function TabButton({
 function ToolbarButton({
   icon,
   label,
-  active = false,
+  active,
   onClick,
 }: {
   icon: ReactNode;
@@ -118,6 +119,7 @@ function ToolbarButton({
       type="button"
       onClick={onClick}
       aria-label={label}
+      aria-pressed={active}
       className={`group relative flex h-full cursor-pointer items-center rounded px-1.5 transition-colors ${
         active
           ? "bg-white text-gray-900 shadow-sm"
@@ -154,7 +156,7 @@ function LivePreviewFrame({
 }: {
   url: string;
   hidden: boolean;
-  /** Device width in pixels; undefined fills the pane (desktop). */
+  /** Device width in pixels; undefined fills the pane. */
   width?: number;
 }) {
   const [isLoading, setIsLoading] = useState(true);
@@ -285,7 +287,7 @@ export function DraftPreview({
       }
     >
       {/* Header: draft title, then viewport toolbar, fullscreen, tab switcher, save. */}
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-gray-200 px-4">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           {/* Save status: a green tick once this version is saved. */}
           {isSaved ? (
@@ -310,7 +312,7 @@ export function DraftPreview({
             </span>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {/* Viewport toolbar: only meaningful for the live page. */}
           {hasLivePreview && activeTab === "live" && (
             <div className="flex h-7 items-center gap-1 rounded-md bg-gray-100 p-0.5">
@@ -328,7 +330,7 @@ export function DraftPreview({
               />
               <ToolbarButton
                 icon={<Monitor size={14} />}
-                label="Desktop (full width)"
+                label="Desktop (1440px)"
                 active={viewport === "desktop"}
                 onClick={() => setViewport("desktop")}
               />

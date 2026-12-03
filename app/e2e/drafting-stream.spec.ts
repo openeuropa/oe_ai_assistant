@@ -363,3 +363,217 @@ test.describe("Drafting text streaming", () => {
     await expect(page.getByText("EU AI Act briefing note.pdf")).toBeVisible();
   });
 });
+
+test("authors can prepare a message while a reply is pending and stop it", async ({
+  page,
+}) => {
+  await mockApiRoutes(page);
+  let release: () => void = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/plugins/drafting/chat", async (route) => {
+    await pending;
+    await route
+      .fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: buildSseBody(MOCK_CHAT_EVENTS),
+      })
+      .catch(() => {});
+  });
+  await page.goto("/#/drafting");
+  const input = page.getByRole("textbox");
+  await input.fill("Write a first draft");
+  await input.press("Enter");
+  const stop = page.getByRole("button", { name: "Stop response" });
+  await expect(stop).toBeVisible();
+  await input.fill("My next instruction");
+  await expect(
+    page.getByRole("button", { name: "Send message", exact: true }),
+  ).toBeDisabled();
+  await input.press("Enter");
+  await expect(input).toHaveValue("My next instruction\n");
+  await stop.click();
+  await expect(
+    page.getByRole("button", { name: "Send message", exact: true }),
+  ).toBeEnabled();
+  await expect(input).toHaveValue("My next instruction\n");
+  release();
+});
+
+test("prepared messages survive reply completion", async ({ page }) => {
+  await mockApiRoutes(page);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/plugins/drafting/chat", async (route) => {
+    await pending;
+    await route.fulfill({
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream",
+        "x-vercel-ai-ui-message-stream": "v1",
+      },
+      body: buildSseBody(MOCK_CHAT_EVENTS),
+    });
+  });
+  await page.goto("/#/drafting");
+  const input = page.getByRole("textbox");
+  await input.fill("First request");
+  await input.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Stop response" }),
+  ).toBeVisible();
+  await input.fill("Follow-up request");
+  release();
+  await expect(
+    page.getByRole("button", { name: "Send message", exact: true }),
+  ).toBeEnabled();
+  await expect(input).toHaveValue("Follow-up request");
+});
+
+test("desktop preview uses desktop media queries and the workspace adapts", async ({
+  page,
+}) => {
+  await mockApiRoutes(page);
+  await page.route("**/api/plugins/drafting/get-messages", (route) =>
+    route.fulfill({
+      json: {
+        messages: [
+          {
+            role: "assistant",
+            toolCalls: [
+              {
+                function: { name: "drafting_draft_content" },
+                result: { version: "1.0", fields: { title: "Preview test" } },
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/plugins/drafting/preview?**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><html><body>Desktop preview</body></html>",
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/drafting");
+  const frame = page.frameLocator('iframe[title="Live preview"]');
+  await expect(frame.locator("body")).toHaveText("Desktop preview");
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    1440,
+  );
+  const slider = page.getByRole("slider", { name: "Preview width" });
+  await expect(slider).toBeVisible();
+  const preview = page.locator('iframe[title="Live preview"]');
+  const initial = await preview.boundingBox();
+  await slider.focus();
+  await slider.press("ArrowLeft");
+  await expect(slider).toHaveValue("59");
+  await expect
+    .poll(async () => (await preview.boundingBox())?.width)
+    .toBeLessThan(initial!.width);
+  // Resizing the pane never changes the selected device's media queries.
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    1440,
+  );
+  await page.getByRole("button", { name: "Tablet (768px)" }).click();
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    768,
+  );
+  await page.getByRole("button", { name: "Mobile (375px)" }).click();
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    375,
+  );
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect(slider).toBeHidden();
+  const chat = await page.getByRole("textbox").boundingBox();
+  const stackedPreview = await preview.boundingBox();
+  expect(stackedPreview!.y).toBeGreaterThan(chat!.y);
+  expect(
+    await page.locator("body").evaluate((body) => body.scrollWidth),
+  ).toBeLessThanOrEqual(600);
+});
+
+test("Stop and Escape cannot interrupt a tool, then Stop cancels reply generation", async ({
+  page,
+}) => {
+  await mockApiRoutes(page);
+  await page.goto("/#/drafting");
+  const stream = await page.evaluateHandle(() => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(value) {
+        controller = value;
+      },
+    });
+    const originalFetch = window.fetch;
+    window.fetch = (input, init) => {
+      if (String(input).includes("/plugins/drafting/chat")) {
+        init?.signal?.addEventListener("abort", () =>
+          controller.error(new DOMException("Stopped", "AbortError")),
+        );
+        return Promise.resolve(
+          new Response(body, {
+            headers: {
+              "Content-Type": "text/event-stream",
+              "x-vercel-ai-ui-message-stream": "v1",
+            },
+          }),
+        );
+      }
+      return originalFetch(input, init);
+    };
+    return {
+      push(events: Record<string, unknown>[]) {
+        for (const event of events)
+          controller.enqueue(
+            new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`),
+          );
+      },
+    };
+  });
+  const input = page.getByRole("textbox");
+  await input.fill("Read my context");
+  await input.press("Enter");
+  const stop = page.getByRole("button", { name: "Stop response" });
+  await expect(stop).toBeVisible();
+  await stream.evaluate((value) =>
+    value.push([
+      { type: "start", messageId: "tool-test" },
+      { type: "start-step" },
+      {
+        type: "tool-input-available",
+        toolCallId: "tool-1",
+        toolName: "context_get_editorial_context",
+        input: {},
+      },
+    ]),
+  );
+  await expect(stop).toBeHidden();
+  await input.fill("Prepared during tool execution");
+  await input.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Send message", exact: true }),
+  ).toBeDisabled();
+  await stream.evaluate((value) =>
+    value.push([
+      { type: "tool-output-available", toolCallId: "tool-1", output: {} },
+      { type: "finish-step" },
+      { type: "start-step" },
+      { type: "text-start", id: "reply" },
+      { type: "text-delta", id: "reply", textDelta: "Here is the context" },
+    ]),
+  );
+  await expect(stop).toBeVisible();
+  await stop.click();
+  await expect(
+    page.getByRole("button", { name: "Send message", exact: true }),
+  ).toBeEnabled();
+  await expect(input).toHaveValue("Prepared during tool execution");
+});

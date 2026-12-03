@@ -123,3 +123,67 @@ test.describe("Context document status", () => {
     await expect(badge).toHaveText("Ready", { timeout: 10000 });
   });
 });
+
+test("uploads report saving, success and failure without clearing existing work", async ({
+  page,
+}) => {
+  await mockDocumentRoutes(page, "done");
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let failUpload = false;
+  await page.route(
+    /\/api\/plugins\/drafting\/add-document(\?|$)/,
+    async (route) => {
+      await pending;
+      await route.fulfill(
+        failUpload
+          ? {
+              status: 500,
+              json: { message: "Storage unavailable" },
+            }
+          : {
+              json: {
+                document: {
+                  ...document("done"),
+                  id: "doc-2",
+                  title: "Saved.txt",
+                },
+              },
+            },
+      );
+    },
+  );
+  await openDocumentsPane(page);
+  await expect(
+    page.getByRole("button", { name: /Choose files to upload/ }),
+  ).toBeVisible();
+  const input = page.getByRole("textbox");
+  // The dialog overlays the composer, whose contents must survive uploads.
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await input.fill("Keep my next instruction");
+  await page.getByRole("button", { name: /Context documents/ }).click();
+  const files = page.locator('input[type="file"]');
+  await files.setInputFiles({
+    name: "Saved.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("brief"),
+  });
+  await expect(page.getByText("Uploading and saving…")).toBeVisible();
+  await expect(page.getByText("Briefing.pdf")).toBeVisible();
+  release();
+  const savedCard = page.getByText("Saved.txt", { exact: true }).locator("..");
+  await expect(savedCard.getByText("Saved to this session")).toBeVisible();
+  failUpload = true;
+  await files.setInputFiles({
+    name: "Failed.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("brief"),
+  });
+  await expect(page.getByRole("alert")).toContainText("Could not save:");
+  await expect(page.getByText("Briefing.pdf")).toBeVisible();
+  await expect(page.getByText("Saved.txt", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(input).toHaveValue("Keep my next instruction");
+});

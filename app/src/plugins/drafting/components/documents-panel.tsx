@@ -91,17 +91,17 @@ export function DocumentsPanel({
         {/* Upload control. */}
         <button
           type="button"
-          className="block w-full cursor-pointer rounded-lg border border-dashed border-gray-300 bg-white p-4 text-center hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+          className="block w-full cursor-pointer rounded-lg border-2 border-blue-600 bg-blue-50 p-4 text-center text-blue-700 shadow-sm hover:border-blue-800 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() => fileInputRef.current?.click()}
           disabled={isSaving || isLoading}
         >
-          <Upload size={18} className="mx-auto mb-2 text-gray-400" />
+          <Upload size={18} className="mx-auto mb-2 text-blue-600" />
           <p className="text-xs font-medium text-gray-700">
-            Drop files here or browse your computer
+            Choose files to upload
           </p>
           <p className="mt-1 text-xs text-gray-500">
-            {formatExtensions(extensions)}up to {MAX_FILES_PER_SELECTION} files
-            at a time
+            Documents save automatically. {formatExtensions(extensions)}up to{" "}
+            {MAX_FILES_PER_SELECTION} files at a time
           </p>
         </button>
         <input
@@ -162,17 +162,25 @@ export function DocumentsPanel({
                   <p className="text-xs text-gray-500">
                     {formatFileSize(upload.size)}
                   </p>
+                  {upload.status === "uploading" && (
+                    <output className="block text-xs text-blue-700">
+                      Uploading and saving…
+                    </output>
+                  )}
                   {upload.status === "uploading" ? (
                     // Indeterminate bar: fetch exposes no upload progress.
                     <div
                       role="progressbar"
                       aria-label={`Uploading ${upload.title}`}
+                      aria-valuetext="Uploading and saving document"
                       className="h-1 w-full overflow-hidden rounded-full bg-blue-100"
                     >
                       <div className="h-full w-1/3 animate-upload-progress rounded-full bg-blue-500" />
                     </div>
                   ) : (
-                    <p className="text-xs text-red-700">{upload.error}</p>
+                    <p role="alert" className="text-xs text-red-700">
+                      Could not save: {upload.error}
+                    </p>
                   )}
                 </div>
                 {upload.status === "error" && (
@@ -201,6 +209,9 @@ export function DocumentsPanel({
                     {document.meta.type.toUpperCase()} -{" "}
                     {formatFileSize(document.meta.size)}
                   </p>
+                  <output className="block text-xs font-medium text-green-700">
+                    Saved to this session
+                  </output>
                   {/* Extraction progress; a failed document offers a retry. */}
                   <div className="flex items-center gap-2">
                     <DocumentStatusBadge status={document.status} />
