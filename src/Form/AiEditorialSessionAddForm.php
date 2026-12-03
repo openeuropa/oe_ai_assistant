@@ -6,6 +6,7 @@ namespace Drupal\oe_ai_assistant\Form;
 
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\ContentEntityForm;
+use Drupal\Core\Entity\EntityReferenceSelection\SelectionPluginManagerInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Messenger\MessengerTrait;
 use Drupal\Core\Session\AccountInterface;
@@ -25,12 +26,18 @@ class AiEditorialSessionAddForm extends ContentEntityForm {
   protected AccountInterface $currentUserAccount;
 
   /**
+   * The entity reference selection plugin manager.
+   */
+  protected SelectionPluginManagerInterface $selectionPluginManager;
+
+  /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
     /** @var static $form */
     $form = parent::create($container);
     $form->currentUserAccount = $container->get('current_user');
+    $form->selectionPluginManager = $container->get('plugin.manager.entity_reference_selection');
     return $form;
   }
 
@@ -47,6 +54,17 @@ class AiEditorialSessionAddForm extends ContentEntityForm {
     if (is_array($chosenType)) {
       $chosenType = $chosenType[0]['target_id'] ?? ($chosenType['target_id'] ?? NULL);
     }
+
+    // A single-option required select is pre-selected by the browser without
+    // firing 'change', so the AJAX callback never runs and the template
+    // widget would stay unscoped.
+    if ($chosenType === NULL && $this->entity->get('content_type')->isEmpty()) {
+      $options = $this->getDraftableContentTypeOptions();
+      if (count($options) === 1) {
+        $chosenType = array_key_first($options);
+      }
+    }
+
     // The select placeholder submits '_none'; treat it as no selection so
     // AJAX rebuilds (e.g. the context documents add-more button) do not
     // store it on the entity as a real content type.
@@ -64,6 +82,7 @@ class AiEditorialSessionAddForm extends ContentEntityForm {
       '#weight' => -100,
     ];
     $form = parent::form($form, $form_state);
+
     $form['label'] = [
       '#type' => 'textfield',
       '#title' => $this->t('Label'),
@@ -121,21 +140,18 @@ class AiEditorialSessionAddForm extends ContentEntityForm {
   }
 
   /**
-   * Returns node type options the current user can create.
-   *
-   * @param array<string, string> $content_types
-   *   The content types to filter by create access permissions.
+   * Returns the content_type options the widget will render.
    *
    * @return array<string, string>
    *   A map of node type IDs to labels.
    */
-  protected function checkTypesAccess(array $content_types): array {
-    $accessHandler = $this->entityTypeManager->getAccessControlHandler('node');
+  protected function getDraftableContentTypeOptions(): array {
+    $field_definition = $this->entity->get('content_type')->getFieldDefinition();
+    $handler = $this->selectionPluginManager->getSelectionHandler($field_definition, $this->entity);
+
     $options = [];
-    foreach ($content_types as $type => $label) {
-      if ($accessHandler->createAccess($type)) {
-        $options[$type] = $label;
-      }
+    foreach ($handler->getReferenceableEntities() as $bundle_options) {
+      $options += $bundle_options;
     }
 
     return $options;

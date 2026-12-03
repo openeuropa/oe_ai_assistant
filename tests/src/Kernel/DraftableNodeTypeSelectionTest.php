@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\oe_ai_assistant\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -16,6 +17,8 @@ use PHPUnit\Framework\Attributes\Group;
  */
 #[Group('oe_ai_assistant')]
 class DraftableNodeTypeSelectionTest extends KernelTestBase {
+
+  use UserCreationTrait;
 
   /**
    * {@inheritdoc}
@@ -66,6 +69,9 @@ class DraftableNodeTypeSelectionTest extends KernelTestBase {
     $this->installEntitySchema('taxonomy_term');
     $this->installConfig(['oe_ai_assistant_test']);
     $this->container->get('config.typed')->clearCachedDefinitions();
+
+    // Create access to both bundles, so the other tests only vary templates.
+    $this->setUpCurrentUser([], ['access content', 'create oe_news content', 'create oe_contact content']);
   }
 
   /**
@@ -122,6 +128,45 @@ class DraftableNodeTypeSelectionTest extends KernelTestBase {
     }
 
     $this->assertSame([], $this->referenceableTypeIds());
+  }
+
+  /**
+   * A bundle with an enabled template still needs create access to be offered.
+   */
+  public function testLimitedCreateAccessNarrowsResult(): void {
+    $this->setUpCurrentUser([], ['access content', 'create oe_news content']);
+
+    $this->assertSame(['oe_news'], $this->referenceableTypeIds());
+  }
+
+  /**
+   * Validation also denies a bundle the user has no create access for.
+   */
+  public function testValidateReferenceableEntitiesDeniesUncreatableBundle(): void {
+    $this->setUpCurrentUser([], ['access content', 'create oe_news content']);
+
+    $valid = $this->handler()->validateReferenceableEntities(['oe_news', 'oe_contact']);
+
+    $this->assertSame(['oe_news'], array_values($valid));
+  }
+
+  /**
+   * Tests the limit and the count only apply to bundles the user can create.
+   *
+   * Sorted by type, oe_contact comes first but is not creatable, so
+   * filtering after the limit would take the only slot and leave nothing.
+   */
+  public function testLimitAndCountSkipUncreatableBundles(): void {
+    $this->setUpCurrentUser([], ['access content', 'create oe_news content']);
+    $handler = $this->container->get('plugin.manager.entity_reference_selection')
+      ->getInstance([
+        'target_type' => 'node_type',
+        'handler' => 'ai_draftable_node_type_selection',
+        'sort' => ['field' => 'type', 'direction' => 'ASC'],
+      ]);
+
+    $this->assertSame(['oe_news'], array_keys($handler->getReferenceableEntities(NULL, 'CONTAINS', 1)['node_type'] ?? []));
+    $this->assertSame(1, (int) $handler->countReferenceableEntities());
   }
 
 }

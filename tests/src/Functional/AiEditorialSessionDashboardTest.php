@@ -5,11 +5,18 @@ declare(strict_types=1);
 namespace Drupal\Tests\oe_ai_assistant\Functional;
 
 use Drupal\Core\Url;
+use Drupal\file\Entity\File;
+use Drupal\media\Entity\Media;
 
 /**
  * Functional tests for the AI editorial session admin UI.
  */
 class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase {
+
+  /**
+   * {@inheritdoc}
+   */
+  protected static $modules = ['views'];
 
   /**
    * Tests the dashboard renders the expected listing and operations.
@@ -58,6 +65,37 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
     $this->assertSession()->statusCodeEquals(200);
     $this->assertSame($session->toUrl('canonical', ['absolute' => TRUE])->toString(), $this->getUrl());
     $this->assertSessionAppPage('oe_news', (string) $session->id());
+  }
+
+  /**
+   * Tests the core media overview scopes context documents by session.
+   */
+  public function testMediaOverviewScopesContextDocumentsBySession(): void {
+    $owner = $this->drupalCreateUser(['use oe ai assistant', 'access media overview']);
+    $outsider = $this->drupalCreateUser(['access media overview']);
+
+    $session = $this->createSession($owner);
+    $file = File::create(['uri' => 'public://context.txt', 'filename' => 'context.txt', 'status' => 1]);
+    file_put_contents('public://context.txt', 'contents');
+    $file->save();
+    $media = Media::create([
+      'bundle' => 'ai_context_document',
+      'name' => 'context.txt',
+      'status' => 1,
+      'oe_ai_context_document' => ['target_id' => $file->id()],
+      'oe_ai_session' => ['target_id' => $session->id()],
+    ]);
+    $media->save();
+
+    $this->drupalLogin($owner);
+    $this->drupalGet('admin/content/media');
+    $this->assertSession()->statusCodeEquals(200);
+    $this->assertSession()->pageTextContains('context.txt');
+
+    $this->drupalLogin($outsider);
+    $this->drupalGet('admin/content/media');
+    $this->assertSession()->statusCodeEquals(200);
+    $this->assertSession()->pageTextNotContains('context.txt');
   }
 
   /**
@@ -252,6 +290,7 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
    */
   public function testDashboardAccessWithOverviewPermission(): void {
     $user = $this->drupalCreateUser([
+      'use oe ai assistant',
       'view_update own sessions',
       'access content',
     ]);
@@ -302,10 +341,12 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
    */
   public function testSessionPageRendersAppAndChecksAccess(): void {
     $owner = $this->drupalCreateUser([
+      'use oe ai assistant',
       'view_update own sessions',
       'access content',
     ]);
     $other_user = $this->drupalCreateUser([
+      'use oe ai assistant',
       'view_update own sessions',
       'access content',
     ]);
@@ -329,6 +370,7 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
   public function testSessionPageRendersEmptyEditorialContextOptions(): void {
     $this->deleteEditorialContextTerms();
     $owner = $this->drupalCreateUser([
+      'use oe ai assistant',
       'view_update own sessions',
       'access content',
     ]);
@@ -366,6 +408,7 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
    */
   public function testSessionSubpagesCheckAccessToTheSession(): void {
     $permissions = [
+      'use oe ai assistant',
       'view_update own sessions',
       'access content',
       'access ai editorial session neuron history',
@@ -382,7 +425,7 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
     $this->drupalGet($session->toUrl('activity'));
     $this->assertSession()->statusCodeEquals(200);
 
-    // The other user holds both permissions, so a 403 here can only come
+    // The other user holds the same permissions, so a 403 here can only come
     // from the _entity_access requirement on a session they don't own.
     $this->drupalLogin($other_user);
     $this->drupalGet($session->toUrl('history'));
@@ -396,6 +439,7 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
    */
   public function testAddSessionFlow(): void {
     $user = $this->drupalCreateUser([
+      'use oe ai assistant',
       'create oe_news content',
     ]);
     $this->drupalLogin($user);
@@ -443,6 +487,7 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
       ])->save();
 
     $user = $this->drupalCreateUser([
+      'use oe ai assistant',
       'create oe_news content',
     ]);
     $this->drupalLogin($user);
@@ -460,6 +505,7 @@ class AiEditorialSessionDashboardTest extends AiEditorialSessionBrowserTestBase 
    */
   public function testAddSessionContentTypeOptionsRespectDraftingTemplates(): void {
     $user = $this->drupalCreateUser([
+      'use oe ai assistant',
       'create oe_news content',
       'create oe_contact content',
     ]);

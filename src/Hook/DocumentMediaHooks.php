@@ -4,9 +4,17 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\Hook;
 
+use Drupal\Core\Access\AccessResult;
+use Drupal\Core\Access\AccessResultInterface;
+use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\Query\AlterableInterface;
+use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\DependencyInjection\AutowireTrait;
 use Drupal\Core\Hook\Attribute\Hook;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\media\MediaInterface;
+use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Service\Drafting\DocumentExtractionProcessorInterface;
 
 /**
@@ -28,6 +36,9 @@ final class DocumentMediaHooks {
 
   public function __construct(
     private readonly DocumentExtractionProcessorInterface $processor,
+    private readonly Connection $database,
+    private readonly SessionAccessQueryAlterInterface $sessionAccessQueryAlter,
+    private readonly AccountProxyInterface $currentUser,
   ) {}
 
   /**
@@ -57,6 +68,113 @@ final class DocumentMediaHooks {
     }
 
     $this->processor->schedule($media);
+  }
+
+  /**
+   * Implements hook_ENTITY_TYPE_access() for media.
+   */
+  #[Hook('media_access')]
+  public function mediaAccess(MediaInterface $media, $operation, AccountInterface $account): AccessResultInterface {
+    if ($media->bundle() !== 'ai_context_document') {
+      return AccessResult::neutral();
+    }
+
+    $referenced = $media->get('oe_ai_session')->referencedEntities();
+    $session = reset($referenced);
+    if (!$session instanceof AiEditorialSessionInterface) {
+      // The session reference is required, so a document only gets here if
+      // its session was deleted. Forbid those, but let session
+      // administrators through to clean them up.
+      return AccessResult::forbiddenIf(!$account->hasPermission('administer ai editorial sessions'), 'Document has no associated session.')
+        ->cachePerPermissions()
+        ->addCacheableDependency($media);
+    }
+
+    $session_operation = $operation === 'view' || $operation === 'view label' ? 'view' : 'update';
+
+    $session_access = $session->access($session_operation, $account, TRUE);
+    return AccessResult::forbiddenIf(!$session_access->isAllowed())
+      ->inheritCacheability($session_access)
+      ->addCacheableDependency($media);
+  }
+
+  /**
+   * Implements hook_query_TAG_alter() for the 'media_access' tag.
+   */
+  #[Hook('query_media_access_alter')]
+  public function queryMediaAccessAlter(AlterableInterface $query): void {
+    if (!$query instanceof SelectInterface) {
+      return;
+    }
+
+    // Like mediaAccess(), let administrators see orphaned documents. Their
+    // session is gone, so the subquery below would never match them.
+    if ($this->currentUser->hasPermission('administer ai editorial sessions')) {
+      return;
+    }
+
+    // Entity queries alias media as 'base_table' while Views uses the table
+    // name, so we filter every media table, as core's node access alter does.
+    $tables = &$query->getTables();
+    foreach ($tables as $alias => $table_info) {
+      if (!is_string($table_info['table']) || !in_array($table_info['table'], ['media', 'media_field_data'], TRUE)) {
+        continue;
+      }
+
+      $accessible = $query->orConditionGroup()
+        ->condition("$alias.bundle", 'ai_context_document', '!=')
+        ->condition("$alias.mid", $this->buildAccessibleDocumentQuery(), 'IN');
+
+      if (empty($table_info['join type'])) {
+        $query->condition($accessible);
+        continue;
+      }
+
+      // On a joined media table the check goes in the join condition, so an
+      // inaccessible document comes back as NULL instead of dropping the
+      // row it's joined to.
+      $join_condition = $query->andConditionGroup()->condition($accessible);
+      $join_condition->where($table_info['condition'], $table_info['arguments']);
+      $tables[$alias]['arguments'] = [];
+      $tables[$alias]['condition'] = $join_condition;
+    }
+  }
+
+  /**
+   * Builds a subquery of the context document IDs the current user may see.
+   *
+   * We use an IN subquery because a join would match one row per translation
+   * and inflate counts and pager totals.
+   */
+  private function buildAccessibleDocumentQuery(): SelectInterface {
+    $accessible_sessions = $this->database->select('ai_editorial_session', 'base_table')
+      ->fields('base_table', ['id']);
+    $this->sessionAccessQueryAlter->queryAiEditorialSessionAccessAlter($accessible_sessions);
+
+    return $this->database->select('media__oe_ai_session', 'document_session')
+      ->fields('document_session', ['entity_id'])
+      ->condition('document_session.oe_ai_session_target_id', $accessible_sessions, 'IN');
+  }
+
+  /**
+   * Implements hook_ENTITY_TYPE_create_access() for media.
+   *
+   * Only the drafting plugin creates context documents, and it goes straight
+   * to the storage. This closes generic routes such as /media/add, where
+   * there is no session to tie the document to.
+   */
+  #[Hook('media_create_access')]
+  public function mediaCreateAccess(AccountInterface $account, array $context, $entity_bundle): AccessResultInterface {
+    if ($entity_bundle !== 'ai_context_document') {
+      return AccessResult::neutral();
+    }
+
+    if ($account->hasPermission('administer ai editorial sessions')) {
+      return AccessResult::neutral()->cachePerPermissions();
+    }
+
+    return AccessResult::forbidden('Context documents can only be created through the AI editorial assistant plugin.')
+      ->cachePerPermissions();
   }
 
   /**
