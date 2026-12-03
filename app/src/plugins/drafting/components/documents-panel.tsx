@@ -91,13 +91,13 @@ export function DocumentsPanel({
         {/* Upload control. */}
         <button
           type="button"
-          className="block w-full cursor-pointer rounded-lg border border-dashed border-gray-300 bg-white p-4 text-center hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+          className="block w-full cursor-pointer rounded-lg border-2 border-blue-600 bg-blue-50 p-4 text-center text-blue-700 shadow-sm hover:border-blue-800 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() => fileInputRef.current?.click()}
           disabled={isSaving || isLoading}
         >
-          <Upload size={18} className="mx-auto mb-2 text-gray-400" />
+          <Upload size={18} className="mx-auto mb-2 text-blue-600" />
           <p className="text-xs font-medium text-gray-700">
-            Drop files here or browse your computer
+            Choose files to upload
           </p>
           <p className="mt-1 text-xs text-gray-500">
             {formatExtensions(extensions)}up to {MAX_FILES_PER_SELECTION} files
