@@ -222,4 +222,22 @@ abstract class EditorialSessionEvaluatorBase extends BaseEvaluator {
     return $text;
   }
 
+  /**
+   * Changes the tone of the session, the way the editor does.
+   *
+   * We set the field and save, because that is what makes
+   * hook_ai_editorial_session_update() add the change to the session's
+   * activity record. That record is where a later turn reads it from.
+   *
+   * @param int $sessionId
+   *   The session to change.
+   * @param string $label
+   *   The name of the tone term to pick.
+   */
+  protected function setTone(int $sessionId, string $label): void {
+    $session = $this->session($sessionId);
+    $session->set('tone', $this->tone($label)->id());
+    $session->save();
+  }
+
 }

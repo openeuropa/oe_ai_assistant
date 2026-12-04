@@ -17,7 +17,8 @@ use Drupal\oe_ai_assistant\Service\AiEditorialContextInterface;
   id: 'context_get_tone_options',
   description: 'Returns the ID of the tone selected for this session, and every tone the'
   . ' editor can pick from, each with its ID, label and description. Match the selected'
-  . ' ID against the options to name it. Never includes a tone\'s AI guidelines.',
+  . ' ID against the options to name it. Never includes a tone\'s AI guidelines.'
+  . ' Call it for a question about the session\'s tone.',
   label: new TranslatableMarkup('Get tone options'),
   context_definitions: [
     'session' => new EntityContextDefinition(

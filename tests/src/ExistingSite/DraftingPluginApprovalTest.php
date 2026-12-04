@@ -70,7 +70,16 @@ class DraftingPluginApprovalTest extends DraftingPluginTestBase {
       $log,
     ));
     $this->assertContains('drafting_save_draft', $offered);
-    $this->assertStringContainsString('call drafting_save_draft', $log[0]['system_prompt']);
+
+    // The call-protocol guidance moved from the agent's prompt to this
+    // tool's own description.
+    $functions = array_column($log[0]['tools'] ?? [], 'function');
+    $saveDraftTool = current(array_filter(
+      $functions,
+      static fn (array $function): bool => $function['name'] === 'drafting_save_draft',
+    ));
+    $this->assertIsArray($saveDraftTool);
+    $this->assertStringContainsString('Call it with the version', $saveDraftTool['description']);
   }
 
   /**
