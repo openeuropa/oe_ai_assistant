@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { expect, userEvent, within } from "storybook/test";
 import { MessageRating } from "../../../src/plugins/drafting/components/message-rating";
 import { RatingPanel } from "../../../src/plugins/drafting/components/rating-panel";
 import type { Feedback } from "../../../src/plugins/drafting/feedback";
@@ -79,6 +80,51 @@ export const RatedByEveryone: Story = {
       <MessageRating {...args} />
     </Reply>
   ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const good = within(
+      canvas
+        .getByRole("button", { name: "Good reply" })
+        .closest("span") as HTMLElement,
+    );
+    const bad = within(
+      canvas
+        .getByRole("button", { name: "Bad reply" })
+        .closest("span") as HTMLElement,
+    );
+
+    // Each group holds the avatars of one thumb, the reader's own first.
+    await expect(
+      good
+        .getAllByRole("button", { name: /^Feedback by/ })
+        .map((avatar) => avatar.getAttribute("aria-label")),
+    ).toEqual(["Feedback by Giulia Rossi", "Feedback by Anna Weber"]);
+    await expect(
+      bad.getAllByRole("button", { name: /^Feedback by/ }),
+    ).toHaveLength(1);
+
+    // Another author's panel only shows what they said, so it has no
+    // Edit button and no Save.
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Feedback by Marc Dubois" }),
+    );
+    await expect(canvas.getByText("Marc Dubois")).toBeVisible();
+    await expect(
+      canvas.getByText("The milestone dates do not match the programme."),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: "Edit your rating" }),
+    ).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
+
+    // The reader's own panel has the Edit button that opens the form.
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Feedback by Giulia Rossi" }),
+    );
+    await expect(
+      canvas.getByRole("button", { name: "Edit your rating" }),
+    ).toBeVisible();
+  },
 };
 
 /** A reply still streaming has no stored id, so it takes no rating yet. */
@@ -180,5 +226,39 @@ export const Interactive: Story = {
         />
       </Reply>
     );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const good = canvas.getByRole("button", { name: "Good reply" });
+    const bad = canvas.getByRole("button", { name: "Bad reply" });
+    const own = () =>
+      canvas.queryByRole("button", { name: "Feedback by Giulia Rossi" });
+
+    // A thumb only opens the form, so the reader's avatar joins the row
+    // when they save and not before.
+    await userEvent.click(good);
+    await expect(own()).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(good).toHaveAttribute("aria-pressed", "true");
+    await expect(own()).toBeVisible();
+
+    // The other thumb replaces the reader's rating instead of adding a
+    // second one, so the row still shows two avatars.
+    await userEvent.click(bad);
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(good).toHaveAttribute("aria-pressed", "false");
+    await expect(bad).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      canvas.getAllByRole("button", { name: /^Feedback by/ }),
+    ).toHaveLength(2);
+
+    // Clicking the thumb they saved opens the form again, and Remove
+    // clears the rating from the row.
+    await userEvent.click(bad);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Remove rating" }),
+    );
+    await expect(own()).toBeNull();
+    await expect(bad).toHaveAttribute("aria-pressed", "false");
   },
 };

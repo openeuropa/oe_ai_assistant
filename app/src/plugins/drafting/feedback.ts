@@ -60,11 +60,3 @@ export function ratedWith(
 ): Feedback[] {
   return orderFeedback(entries).filter((entry) => entry.rating === rating);
 }
-
-/** Whether an evaluation has a quality and at least one issue. */
-export function isEvaluationComplete(values: {
-  quality?: number;
-  issues: FeedbackIssue[];
-}): boolean {
-  return values.quality !== undefined && values.issues.length > 0;
-}

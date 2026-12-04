@@ -2,9 +2,9 @@
  * The form that evaluates a draft the session saved.
  *
  * It opens inline under the save card, not in a dialog, so the editor can
- * still see the draft in the artifact pane while they judge it. The submit
- * button stays disabled until the editor picks a quality and ticks an
- * issue. The remark is optional.
+ * still see the draft in the artifact pane while they judge it. Only the
+ * stars are required. A draft the editor liked has no issue to tick and
+ * nothing to remark on, so those two fields stay optional.
  */
 
 import { Sparkles, Star } from "lucide-react";
@@ -12,11 +12,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { FeedbackIssue } from "../feedback";
-import {
-  FEEDBACK_ISSUES,
-  isEvaluationComplete,
-  REMARK_MAX_LENGTH,
-} from "../feedback";
+import { FEEDBACK_ISSUES, REMARK_MAX_LENGTH } from "../feedback";
 
 /** What the editor filled in. */
 export interface EvaluationValues {
@@ -94,7 +90,6 @@ export function EvaluationForm({
   const remarkId = useId();
 
   const values = { quality, issues, remark };
-  const isComplete = isEvaluationComplete(values);
 
   /** Adds or removes one issue. */
   const toggleIssue = (key: FeedbackIssue) => {
@@ -119,8 +114,7 @@ export function EvaluationForm({
             Evaluate the AI-generated content
           </h4>
           <p className="mt-0.5 text-sm text-gray-500">
-            Help us improve future generations. The quality and the issues are
-            required.
+            Help us improve future generations. The overall quality is required.
           </p>
         </div>
       </div>
@@ -134,9 +128,9 @@ export function EvaluationForm({
 
       <fieldset className="mt-6">
         <legend className="text-sm font-semibold text-gray-700">
-          Issues encountered <span className="text-red-700">*</span>{" "}
+          Issues encountered{" "}
           <span className="font-normal text-gray-500">
-            (select all that apply)
+            (optional, select all that apply)
           </span>
         </legend>
         <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -192,7 +186,7 @@ export function EvaluationForm({
           <Button
             size="sm"
             className="cursor-pointer"
-            disabled={isSaving || !isComplete}
+            disabled={isSaving || quality === undefined}
             onClick={submit}
           >
             {isSaving

@@ -132,4 +132,54 @@ describe("drafting plugin state", () => {
       selections: { tone: "clear-professional" },
     });
   });
+
+  it("files the feedback of a transcript under the ids the controls read", async () => {
+    await loadFreshStore();
+    const { getDraftingState, seedFeedback } = await import("../store");
+
+    seedFeedback([
+      {
+        id: "row_reply",
+        role: "assistant",
+        feedback: [
+          {
+            id: "feedback_rating",
+            type: "message",
+            messageId: "msg_reply",
+            userId: "1",
+            userName: "Giulia Rossi",
+            own: true,
+            rating: "up",
+            createdAt: "2026-12-01T12:04:00+01:00",
+            updatedAt: "2026-12-01T12:04:00+01:00",
+          },
+        ],
+      },
+      {
+        id: "row_save",
+        role: "assistant",
+        feedback: [
+          {
+            id: "feedback_evaluation",
+            type: "draft",
+            messageId: "msg_save",
+            toolCallId: "call_save_1",
+            userId: "1",
+            userName: "Giulia Rossi",
+            own: true,
+            quality: 4,
+            createdAt: "2026-12-01T12:11:00+01:00",
+            updatedAt: "2026-12-01T12:11:00+01:00",
+          },
+        ],
+      },
+    ]);
+
+    // seedFeedback() keys a rating by its message id and an evaluation by
+    // the id of the save call, so each control finds its own entries.
+    expect(getDraftingState().feedback).toEqual({
+      msg_reply: [expect.objectContaining({ id: "feedback_rating" })],
+      call_save_1: [expect.objectContaining({ id: "feedback_evaluation" })],
+    });
+  });
 });

@@ -607,7 +607,7 @@ export interface components {
             /** @description What made the reply good or bad. */
             remark?: string;
         };
-        /** @description An evaluation of a saved draft. It must have a quality and at least one issue. The remark is optional. */
+        /** @description An evaluation of a saved draft. Only the quality is required. An editor who found nothing wrong with the draft sends the evaluation with no issues and no remark. */
         DraftingSaveFeedbackOnDraftRequest: {
             /** @description The editorial session that holds the message. */
             sessionId: string;
@@ -617,8 +617,8 @@ export interface components {
             type: "draft";
             /** @description The overall quality of the draft, from 1 to 5. */
             quality: number;
-            /** @description What the editor found wrong with the draft. */
-            issues: components["schemas"]["DraftingFeedbackIssue"][];
+            /** @description What the editor found wrong with the draft. Omit the property when the editor found nothing, because an empty array is refused. */
+            issues?: components["schemas"]["DraftingFeedbackIssue"][];
             /** @description Anything else about the draft. */
             remark?: string;
         };

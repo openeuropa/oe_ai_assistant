@@ -98,16 +98,11 @@ export const Form: Story = {
     const canvas = within(canvasElement);
     const submit = canvas.getByRole("button", { name: /submit feedback/i });
 
-    // The form needs a quality and at least one issue, so the submit
-    // button stays disabled while either one is missing.
+    // The stars are all the button waits for, so the editor can submit
+    // without ticking an issue.
     await expect(submit).toBeDisabled();
 
     await userEvent.click(canvas.getByRole("button", { name: /4 out of 5/i }));
-    await expect(submit).toBeDisabled();
-
-    await userEvent.click(
-      canvas.getByRole("checkbox", { name: /terminology/i }),
-    );
     await expect(submit).toBeEnabled();
   },
 };

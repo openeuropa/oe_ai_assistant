@@ -97,6 +97,17 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $this->assertSame(4, $saved['quality']);
     $this->assertSame(['accuracy', 'layout'], $saved['issues']);
     $this->assertSame('The milestones repeat themselves.', $saved['remark']);
+
+    // The endpoint takes an evaluation with a quality and nothing else,
+    // and this save clears the issues the first one listed.
+    $praised = $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'toolCallId' => self::SAVE_CALL_ID,
+      'type' => 'draft',
+      'quality' => 5,
+    ]);
+    $this->assertSame(5, $praised['quality']);
+    $this->assertArrayNotHasKey('issues', $praised);
   }
 
   /**
@@ -126,21 +137,14 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     ]);
     $this->assertSame(400, $empty['status']);
 
-    // The draft branch requires a quality and at least one issue.
+    // The draft branch refuses a body with no quality, with or without
+    // issues.
     $nothing = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
       'toolCallId' => 'call_save_1',
       'type' => 'draft',
     ]);
     $this->assertSame(400, $nothing['status']);
-
-    $noIssue = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
-      'sessionId' => $session->id(),
-      'toolCallId' => 'call_save_1',
-      'type' => 'draft',
-      'quality' => 3,
-    ]);
-    $this->assertSame(400, $noIssue['status']);
 
     $noQuality = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
