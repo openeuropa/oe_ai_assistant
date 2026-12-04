@@ -570,8 +570,10 @@ export interface components {
             /** @description UUID of the feedback. */
             id: string;
             type: components["schemas"]["DraftingFeedbackType"];
-            /** @description UUID of the message the feedback is on. */
+            /** @description The id of the message the feedback is on. */
             messageId: string;
+            /** @description The save call an evaluation is about. Absent on a rating, and on an evaluation whose row records no call. */
+            toolCallId?: string;
             /** @description CMS user id of the author. */
             userId: string;
             /** @description Display name of the author. */
@@ -593,7 +595,7 @@ export interface components {
         DraftingSaveFeedbackOnMessageRequest: {
             /** @description The editorial session that holds the message. */
             sessionId: string;
-            /** @description UUID of the stored message, as get-messages returns it. */
+            /** @description The id of the message, as get-messages returns it and as the chat stream announces it while the reply arrives. */
             messageId: string;
             /** @enum {string} */
             type: "message";
@@ -605,29 +607,38 @@ export interface components {
             /** @description What made the reply good or bad. */
             remark?: string;
         };
-        /** @description An evaluation of a saved draft. It must carry at least one of quality, issues and remark. */
-        DraftingSaveFeedbackOnDraftRequest: components["schemas"]["DraftingSaveFeedbackOnDraftValues"] & (unknown | unknown | unknown);
-        /** @description The fields of an evaluation of a saved draft. */
-        DraftingSaveFeedbackOnDraftValues: {
+        /** @description An evaluation of a saved draft. Only the quality is required. An editor who found nothing wrong with the draft sends the evaluation with no issues and no remark. */
+        DraftingSaveFeedbackOnDraftRequest: {
             /** @description The editorial session that holds the message. */
             sessionId: string;
-            /** @description UUID of the stored message that saved the draft. */
-            messageId: string;
+            /** @description The save call the evaluation is about. The card holds it from the moment the call is made, so a draft saved in this turn takes an evaluation without waiting for a reload. */
+            toolCallId: string;
             /** @enum {string} */
             type: "draft";
             /** @description The overall quality of the draft, from 1 to 5. */
-            quality?: number;
-            /** @description What the editor found wrong with the draft. */
+            quality: number;
+            /** @description What the editor found wrong with the draft. Omit the property when the editor found nothing, because an empty array is refused. */
             issues?: components["schemas"]["DraftingFeedbackIssue"][];
             /** @description Anything else about the draft. */
             remark?: string;
         };
-        DraftingDeleteFeedbackRequest: {
+        /** @description Names the feedback to remove the way the kind addresses it: a rating by its message, an evaluation by the save call it is about. */
+        DraftingDeleteFeedbackRequest: components["schemas"]["DraftingDeleteFeedbackOnMessageRequest"] | components["schemas"]["DraftingDeleteFeedbackOnDraftRequest"];
+        DraftingDeleteFeedbackOnMessageRequest: {
             /** @description The editorial session that holds the message. */
             sessionId: string;
-            /** @description UUID of the stored message the feedback is on. */
+            /** @description The id of the message the rating is on. */
             messageId: string;
-            type: components["schemas"]["DraftingFeedbackType"];
+            /** @enum {string} */
+            type: "message";
+        };
+        DraftingDeleteFeedbackOnDraftRequest: {
+            /** @description The editorial session that holds the draft. */
+            sessionId: string;
+            /** @description The save call the evaluation is about. */
+            toolCallId: string;
+            /** @enum {string} */
+            type: "draft";
         };
         DraftingDeleteFeedbackResponse: {
             /** @description False when the caller had given no feedback to delete. */
@@ -1179,7 +1190,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
-            /** @description The message does not belong to the session. */
+            /** @description No message of the session answers the id the request names. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1222,6 +1233,15 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+            /** @description No message of the session answers the id the request names. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     postEchoStream: {

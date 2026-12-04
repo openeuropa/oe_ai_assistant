@@ -36,6 +36,10 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
     $this->assertArrayHasKey('issues', $draft);
     $this->assertArrayHasKey('remark', $draft);
     $this->assertArrayNotHasKey('rating', $draft);
+
+    $this->assertTrue($draft['quality']->isRequired());
+    $this->assertFalse($draft['issues']->isRequired());
+    $this->assertFalse($draft['remark']->isRequired());
   }
 
   /**
@@ -59,10 +63,15 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
     $rating->set('rating', 'sideways');
     $this->assertSame(1, $rating->validate()->count(), 'A rating outside the allowed values is refused.');
 
-    $evaluation = $this->createFeedback($session, $row, $author, 'draft', ['quality' => 9]);
+    $evaluation = $this->createFeedback($session, $row, $author, 'draft', []);
+    $this->assertSame(1, $evaluation->validate()->count(), 'An evaluation without a quality is refused.');
+
+    $evaluation->set('quality', 9);
     $this->assertSame(1, $evaluation->validate()->count(), 'A quality above five is refused.');
 
     $evaluation->set('quality', 4);
+    $this->assertSame(0, $evaluation->validate()->count(), 'An evaluation that reports no issue is accepted.');
+
     $evaluation->set('issues', ['accuracy', 'other']);
     $this->assertSame(0, $evaluation->validate()->count());
 

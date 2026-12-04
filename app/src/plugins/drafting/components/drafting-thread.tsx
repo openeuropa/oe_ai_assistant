@@ -12,6 +12,7 @@ import {
   AttachmentPrimitive,
   ComposerPrimitive,
   MessagePrimitive,
+  type ThreadMessage,
   ThreadPrimitive,
   useAuiState,
 } from "@assistant-ui/react";
@@ -34,8 +35,10 @@ import type { PaneTabItem } from "@/components/ui/pane-tabs";
 import { avatarColorClass, UserAvatar } from "@/components/ui/user-avatar";
 import { getConfig } from "@/config";
 import { useAppStore } from "@/store";
+import { useFeedbackControls } from "../hooks/use-feedback-controls";
 import { resolveMessageAuthor } from "../participants";
 import { ContextButtons } from "./context-buttons";
+import { MessageRating } from "./message-rating";
 import { ToolFallbackCard } from "./tool-uis";
 
 /** Welcome message shown when the chat is empty. */
@@ -288,21 +291,65 @@ function formatMessageTime(createdAt: Date): string {
 }
 
 /**
+ * The id the stream opened the last part of a message with.
+ *
+ * A turn can write several messages, and the protocol opens each one
+ * with its own id. The runtime keeps them as the steps of the message it
+ * renders, so the last step is the one the text belongs to.
+ */
+function lastStepMessageId(message: ThreadMessage): string | undefined {
+  if (message.role !== "assistant") {
+    return undefined;
+  }
+
+  const steps = message.metadata.steps;
+
+  return steps[steps.length - 1]?.messageId;
+}
+
+/**
  * Action row under a message: the copy-to-clipboard control (provided
  * by assistant-ui's action bar) and the message timestamp. The row is
  * always rendered so its height is reserved, but it is only visible
  * while the related message is hovered or a control inside it holds
  * keyboard focus (no vertical flickering, no invisible tab stop).
  * Hidden entirely while the message is still streaming.
+ *
+ * An assistant reply also carries the rating controls. A turn that calls
+ * a tool draws its card in the same message, and the rating still answers
+ * the words: the id it saves against is the one the stream opened the text
+ * with, which is the row the site stored those words as. A rating somebody
+ * already gave should be readable without hovering the message, so the row
+ * stays visible as soon as a message has one.
  */
-function MessageFooter({ className = "" }: { className?: string }) {
+function MessageFooter({
+  className = "",
+  withRating = false,
+}: {
+  className?: string;
+  withRating?: boolean;
+}) {
   const isCopied = useAuiState((s) => s.message.isCopied);
   const createdAt = useAuiState((s) => s.message.createdAt);
+  const custom = useAuiState(
+    (s) => s.message.metadata?.custom as Record<string, unknown> | undefined,
+  );
+  // A reply loaded with the transcript holds its id in the metadata. One
+  // that streamed on this page holds the id the stream opened it with,
+  // which the runtime keeps as the message id of its last step. Both are
+  // the id the site stored the row under.
+  const streamedId = useAuiState((s) => lastStepMessageId(s.message));
+  const messageId =
+    typeof custom?.messageId === "string" ? custom.messageId : streamedId;
+  const controls = useFeedbackControls(messageId, "message");
+  const isRated = withRating && controls.entries.length > 0;
 
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
-      className={`mt-1 flex items-center gap-2 text-xs text-gray-400 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/message:opacity-100 ${className}`}
+      className={`mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-400 transition-opacity duration-150 focus-within:opacity-100 group-hover/message:opacity-100 ${
+        isRated ? "opacity-100" : "opacity-0"
+      } ${className}`}
     >
       <ActionBarPrimitive.Copy
         aria-label="Copy message"
@@ -311,6 +358,23 @@ function MessageFooter({ className = "" }: { className?: string }) {
         {isCopied ? <Check size={14} /> : <Copy size={14} />}
       </ActionBarPrimitive.Copy>
       <span>{formatMessageTime(createdAt)}</span>
+
+      {withRating && (
+        <>
+          <span aria-hidden="true" className="h-3.5 w-px bg-gray-200" />
+          <MessageRating
+            entries={controls.entries}
+            currentUserId={getConfig().userId}
+            currentUserName={getConfig().userName}
+            colorOf={controls.colorOf}
+            onSave={controls.onSaveRating}
+            onRemove={controls.onRemove}
+            isDisabled={messageId === undefined}
+            isSaving={controls.isSaving}
+            error={controls.error}
+          />
+        </>
+      )}
     </ActionBarPrimitive.Root>
   );
 }
@@ -402,7 +466,7 @@ function AssistantMessage() {
         />
       </div>
       <MessageError />
-      {hasText && <MessageFooter />}
+      {hasText && <MessageFooter withRating />}
     </MessagePrimitive.Root>
   );
 }

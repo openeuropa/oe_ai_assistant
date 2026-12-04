@@ -33,6 +33,7 @@ import {
   type DraftRunProgress,
   getDraftingState,
   type LiveDraft,
+  seedFeedback,
   setDraftingState,
 } from "../store";
 
@@ -139,6 +140,11 @@ export function useDraftingRuntime() {
     () => ({
       async load() {
         const messages = await getSessionMessages("drafting");
+        // The thread is seeded once and never rebuilt, so the feedback
+        // that came with it moves to the store, where the controls read
+        // it and every later write lands.
+        seedFeedback(messages);
+
         return ExportedMessageRepository.fromArray(toThreadMessages(messages));
       },
       async append() {

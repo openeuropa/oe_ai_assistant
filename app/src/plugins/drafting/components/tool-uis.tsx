@@ -27,6 +27,7 @@ import { useApprovalDecision } from "../approval-decision";
 import type { DraftRunStatus } from "../draft-result";
 import { parseDraftResult } from "../draft-result";
 import { draftName } from "../draft-version";
+import { useFeedbackControls } from "../hooks/use-feedback-controls";
 import { readSaveState, type SaveArgs } from "../save-result";
 import { useSavedVersions } from "../saved-versions";
 import { useSessionDrafts } from "../session-drafts";
@@ -34,6 +35,7 @@ import { setDraftingState, useDraftingSlice } from "../store";
 import { toolLabel } from "../tool-labels";
 import { useWaitingSaves } from "../waiting-saves";
 import { DraftCard } from "./draft-card";
+import { DraftFeedbackFooter } from "./draft-feedback-footer";
 import { EventChip } from "./event-chip";
 
 /** Shared wrapper for tool call cards in the chat. */
@@ -98,6 +100,31 @@ export function ToolCallCard({
     );
   }
   return <div className={base}>{body}</div>;
+}
+
+/** The footer of a saved draft, with the preview link and the evaluation. */
+function SavedDraftFooter({
+  previewUrl,
+  toolCallId,
+}: {
+  previewUrl: string;
+  toolCallId: string;
+}) {
+  // An evaluation is addressed by the call it is about, which the card
+  // holds from the moment the call is made. The row the site wrote for
+  // the call has no name the browser knows before the next load.
+  const controls = useFeedbackControls(toolCallId, "draft");
+
+  return (
+    <DraftFeedbackFooter
+      entries={controls.entries}
+      colorOf={controls.colorOf}
+      previewUrl={previewUrl}
+      onSubmit={controls.onSubmitEvaluation}
+      isSaving={controls.isSaving}
+      error={controls.error}
+    />
+  );
 }
 
 /**
@@ -276,14 +303,10 @@ export const SaveDraftToolUI = makeAssistantToolUI<SaveArgs, unknown>({
           detail={`Saved ${draftName(saved.version)} as an unpublished revision`}
           status={{ type: "complete" }}
         >
-          <a
-            href={saved.previewUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-1 inline-block text-xs text-blue-600 hover:underline"
-          >
-            Open preview
-          </a>
+          <SavedDraftFooter
+            previewUrl={saved.previewUrl}
+            toolCallId={toolCallId}
+          />
         </ToolCallCard>
       );
     }
