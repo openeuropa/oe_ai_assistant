@@ -4,24 +4,34 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\Hook;
 
+use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Session\AccountProxyInterface;
+use Drupal\node\NodeTypeInterface;
 
 /**
  * Hook implementations for the OpenEuropa AI Editorial Assistant module.
  */
-final class OeAiAssistantHooks {
+final class OeAiAssistantHooks implements SessionAccessQueryAlterInterface {
 
   public function __construct(
     private readonly AccountProxyInterface $currentUser,
     private readonly EntityTypeManagerInterface $entityTypeManager,
+    private readonly Connection $database,
+    private readonly ModuleHandlerInterface $moduleHandler,
   ) {}
 
   /**
    * Implements hook_query_ai_editorial_session_access_alter().
+   *
+   * Mirrors the tiers of
+   * AiEditorialSessionAccessControlHandler::checkSessionAccess(). The node
+   * tier can't just add the 'node_access' tag to $query: Select::preExecute()
+   * has already collected the alter hooks to run by the time it calls us.
    */
   #[Hook('query_ai_editorial_session_access_alter')]
   public function queryAiEditorialSessionAccessAlter(AlterableInterface $query): void {
@@ -32,10 +42,105 @@ final class OeAiAssistantHooks {
     if ($this->currentUser->hasPermission('administer ai editorial sessions')) {
       return;
     }
-    // List `ai_editorial_session` entities the created by the user.
+
+    if (!$this->currentUser->hasPermission('use oe ai assistant')) {
+      $query->alwaysFalse();
+      return;
+    }
+
     $access = $query->orConditionGroup()
       ->condition('base_table.uid', (int) $this->currentUser->id());
+
+    $creatable_types = [];
+    foreach ($this->entityTypeManager->getStorage('node_type')->loadMultiple() as $node_type) {
+      if ($node_type instanceof NodeTypeInterface && $this->currentUser->hasPermission(sprintf('create %s content', $node_type->id()))) {
+        $creatable_types[] = $node_type->id();
+      }
+    }
+    $updatable_nids = $this->buildUpdatableNodeQuery();
+
+    if ($creatable_types !== [] || $updatable_nids !== NULL) {
+      $query->leftJoin('ai_editorial_session__node', 'session_node', '%alias.entity_id = base_table.id');
+    }
+
+    if ($creatable_types !== []) {
+      // As in checkSessionAccess(), the create permission only counts while
+      // the session has no node. We test the joined node_field_data row, so
+      // a reference to a deleted node reads as no node, like getNode().
+      $query->leftJoin('ai_editorial_session__content_type', 'session_content_type', '%alias.entity_id = base_table.id');
+      $query->leftJoin('node_field_data', 'content_type_node_data', '%alias.nid = session_node.node_target_id AND %alias.default_langcode = 1');
+      $access->condition($query->andConditionGroup()
+        ->condition('session_content_type.content_type_target_id', $creatable_types, 'IN')
+        ->isNull('content_type_node_data.nid'));
+    }
+
+    if ($updatable_nids !== NULL) {
+      $access->condition('session_node.node_target_id', $updatable_nids, 'IN');
+    }
+
     $query->condition($access);
+  }
+
+  /**
+   * Builds a subquery of the node IDs the current user may update.
+   *
+   * A subquery keeps us from binding one placeholder per session node, and
+   * only the default translation counts, as in $node->access('update').
+   * Vetoes from hook_node_access() don't reach us here, so this can list a
+   * session the entity access handler would still turn down.
+   *
+   * @return \Drupal\Core\Database\Query\SelectInterface|null
+   *   The subquery, or NULL when nothing can give the user node update
+   *   access.
+   */
+  private function buildUpdatableNodeQuery(): ?SelectInterface {
+    if (!$this->currentUser->hasPermission('access content') && !$this->currentUser->hasPermission('bypass node access')) {
+      return NULL;
+    }
+
+    $query = $this->database->select('node_field_data', 'n')
+      ->fields('n', ['nid'])
+      ->condition('n.default_langcode', 1);
+
+    if ($this->currentUser->hasPermission('bypass node access')) {
+      return $query;
+    }
+
+    $uid = (int) $this->currentUser->id();
+    $updatable = $query->orConditionGroup();
+    $has_tier = FALSE;
+    foreach ($this->entityTypeManager->getStorage('node_type')->loadMultiple() as $node_type) {
+      if (!$node_type instanceof NodeTypeInterface) {
+        continue;
+      }
+      $type_id = $node_type->id();
+      if ($this->currentUser->hasPermission('edit any ' . $type_id . ' content')) {
+        $updatable->condition('n.type', $type_id);
+        $has_tier = TRUE;
+      }
+      elseif ($this->currentUser->hasPermission('edit own ' . $type_id . ' content')) {
+        $updatable->condition($query->andConditionGroup()
+          ->condition('n.type', $type_id)
+          ->condition('n.uid', $uid));
+        $has_tier = TRUE;
+      }
+    }
+
+    // With no hook_node_grants() implementation, core's alter bails out and
+    // this subquery would match every node. We call preExecute() by hand
+    // because a subquery used as a condition value is never executed itself.
+    if ($this->moduleHandler->hasImplementations('node_grants')) {
+      $grants = $this->database->select('node_field_data', 'g')
+        ->fields('g', ['nid']);
+      $grants->addTag('node_access');
+      $grants->addMetaData('op', 'update');
+      $grants->addMetaData('account', $this->currentUser);
+      $grants->preExecute();
+      $updatable->condition('n.nid', $grants, 'IN');
+      $has_tier = TRUE;
+    }
+
+    return $has_tier ? $query->condition($updatable) : NULL;
   }
 
   /**
