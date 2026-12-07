@@ -1,0 +1,8 @@
+name: OpenEuropa AI Editorial Assistant - Content review
+type: module
+description: Lets content review rules run Neuron agents and the editorial assistant start reviews.
+core_version_requirement: ^11.4
+package: OpenEuropa
+dependencies:
+  - ai_content_review:ai_content_review
+  - oe_ai_assistant:oe_ai_assistant

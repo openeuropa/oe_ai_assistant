@@ -1,0 +1,18 @@
+# NeuronAgentCriterion configuration (plugin_id: neuron_agent).
+ai_content_review.review_criterion.neuron_agent:
+  type: ai_content_review_plugin_review_criterion_base
+  label: 'Neuron agent criterion configuration'
+  mapping:
+    configuration:
+      type: mapping
+      label: 'Plugin configuration'
+      mapping:
+        agent_id:
+          type: string
+          label: 'Neuron agent plugin ID'
+        prompt_template:
+          type: text
+          label: 'Guidelines & rules the agent reviews against'
+          nullable: true
+        example_groups:
+          type: ai_content_review_example_groups

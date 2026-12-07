@@ -23,6 +23,7 @@
     },
     "require-dev": {
         "openeuropa/oe_ai_provider_gpt_at_ec": "^1.0.0-alpha",
+        "drupal/ai_content_review": "1.x-dev",
         "drupal/ai_provider_openai": "^1.2",
         "drupal/entity_reference_revisions": "^1.0",
         "drupal/inline_entity_form": "^3.0",
@@ -30,6 +31,9 @@
         "drupal/seven": "^2.0",
         "weitzman/drupal-test-traits": "^2.0",
         "drush/drush": "^13.0"
+    },
+    "suggest": {
+        "drupal/ai_content_review": "Enables the oe_ai_assistant_content_review submodule."
     },
     "autoload": {
         "psr-4": {
