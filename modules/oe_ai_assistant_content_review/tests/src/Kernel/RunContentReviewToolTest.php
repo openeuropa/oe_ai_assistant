@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\oe_ai_assistant_content_review\Kernel;
 
 use Drupal\ai_content_review\Entity\ReviewRecordInterface;
+use Drupal\ai_content_review\Entity\ReviewRule;
 use Drupal\ai_neuron\Agent\NeuronAgentManagerInterface;
 use Drupal\ai_neuron\Tools\NeuronToolManagerInterface;
 use Drupal\node\Entity\Node;
@@ -143,6 +144,73 @@ class RunContentReviewToolTest extends ContentReviewKernelTestBase {
     $this->assertStringContainsString('Tone: complete, score 80, 1 suggestion', $answer);
     $this->assertStringContainsString('already reviewed', $answer);
     $this->assertCount(1, MockAiProvider::getCallLog());
+  }
+
+  /**
+   * Tests that a revision saved after a review is reviewed again.
+   */
+  public function testReviewsNewRevision(): void {
+    $this->createRule();
+    $session = $this->sessionWithNode();
+    MockAiProvider::enqueue(new MockResponse((string) json_encode(self::ANSWER)));
+    $this->runTool($session);
+    $node = $session->getNode();
+    $node->setNewRevision();
+    $node->setTitle('A changed title');
+    $node->save();
+    MockAiProvider::enqueue(new MockResponse((string) json_encode(['score' => 60] + self::ANSWER)));
+
+    $answer = $this->runTool($this->reload($session));
+
+    $this->assertCount(2, MockAiProvider::getCallLog());
+    $this->assertStringContainsString('Tone: complete, score 60', $answer);
+    $this->assertStringNotContainsString('already reviewed', $answer);
+  }
+
+  /**
+   * Tests that a criterion two rules share is run once and reported for both.
+   */
+  public function testSharedCriterionRunsOnce(): void {
+    $this->createRule();
+    $this->createRule(id: 'news_review_copy');
+    $session = $this->sessionWithNode();
+    MockAiProvider::enqueue(new MockResponse((string) json_encode(self::ANSWER)));
+
+    $answer = $this->runTool($session);
+
+    $this->assertCount(1, MockAiProvider::getCallLog());
+    $this->assertSame(2, substr_count($answer, 'Tone: complete, score 80'));
+  }
+
+  /**
+   * Tests that a review paused in the sidebar is left for the editor to resume.
+   */
+  public function testLeavesPausedReview(): void {
+    $this->enableModules(['oe_ai_assistant_content_review_test']);
+    ReviewRule::create([
+      'id' => 'resumable',
+      'label' => 'Resumable',
+      'record_type' => 'internal',
+      'entity_type' => 'node',
+      'bundles' => ['oe_news'],
+      'criteria' => [['plugin_id' => 'resumable', 'label' => 'Facts', 'configuration' => []]],
+    ])->save();
+    $session = $this->sessionWithNode();
+    $orchestrator = $this->container->get('ai_content_review.orchestrator');
+    $records = $orchestrator->runForSubject($session->getNode());
+    // Stands in for a run whose browser stopped driving it.
+    $paused = reset($records);
+    $paused->setStatus(ReviewRecordInterface::STATUS_RUNNING);
+    $paused->save();
+    $orchestrator->releaseRun($paused);
+
+    $answer = $this->runTool($session);
+
+    $this->assertStringContainsString('Facts: paused', $answer);
+    $storage = $this->container->get('entity_type.manager')->getStorage('review_record');
+    $storage->resetCache();
+    $this->assertCount(1, $storage->loadMultiple());
+    $this->assertSame(ReviewRecordInterface::STATUS_RUNNING, $storage->load($paused->id())->getStatus());
   }
 
   /**
