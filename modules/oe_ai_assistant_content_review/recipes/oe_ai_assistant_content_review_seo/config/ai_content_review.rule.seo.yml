@@ -1,0 +1,116 @@
+langcode: en
+status: true
+dependencies:
+  enforced:
+    module:
+      - oe_ai_assistant_content_review
+id: seo
+label: SEO
+record_type: internal
+entity_type: node
+bundles: {  }
+schedule_enabled: false
+schedule_interval: 86400
+criteria:
+  -
+    label: SEO
+    short_description: 'Search ranking'
+    acronym: SEO
+    badge_color: '#D97706'
+    plugin_id: neuron_agent
+    pass_threshold: 80
+    warn_threshold: 60
+    configuration:
+      agent_id: content_review
+      prompt_template: |-
+        Review the title and the fields you are given. The title is the "Label" line in the review context. A field whose machine name contains "summary", "description" or "teaser" is the summary.
+
+        Judge only what you are given. The site chooses which fields a review sees, so a field you were not given may exist and be fine: never report it as missing and never target it in a suggestion. When no summary field is given, skip point 2.
+
+        1. Title: names the main topic in the plain words people would search for, about 30-60 characters, no clickbait, no keyword stuffing.
+        2. Summary: about 120-160 characters, one complete sentence that says what the reader gets and names the main topic.
+        3. Headings: body headings describe their section in the words a searcher would use; one topic per section.
+        4. Main topic: it appears naturally in the first paragraph and in at least one heading. Flag repetition that reads as stuffing.
+        5. Links: link text describes the destination; never "click here" or a bare URL.
+        6. Readability: short paragraphs (up to 3-4 sentences); lists for steps and sets of items.
+
+        Major gaps: a title that does not name the topic, a given summary that is vague or does not name the topic, a main topic missing from both the first paragraph and every heading. Other gaps are minor.
+
+        Score with these bands, then pick the exact score inside the band:
+        - 90-100: no major gaps and at most two minor ones.
+        - 70-89: no major gaps, several minor ones.
+        - 40-69: one major gap.
+        - 0-39: two or more major gaps.
+        Use severity "critical" when the page would be hard to find in search, "warning" for any major gap, and "info" for polish only.
+      example_groups:
+        -
+          label: 'Title (guideline 1)'
+          examples:
+            -
+              score: 100
+              text: |-
+                Title: Renew an adult passport by post
+
+                <p>Renewing an adult passport by post takes about six weeks and costs 82 euros.</p>
+              explanation: 'The title names the topic in the words people search for, in 31 characters. Guideline 1: pass.'
+            -
+              score: 55
+              text: |-
+                Title: Some news for travelers
+
+                <p>Renewing an adult passport by post takes about six weeks and costs 82 euros.</p>
+              explanation: 'The title does not name the topic, so a search for passport renewal would not match it. Guideline 1: major, the only issue.'
+        -
+          label: 'Summary (guideline 2)'
+          examples:
+            -
+              score: 100
+              text: |-
+                Title: Renew an adult passport by post
+                Summary: How to renew an adult passport by post in 2026, with the steps, the 82 euro fee and the six-week wait.
+              explanation: 'One sentence of about 120 characters that names the topic and says what the reader gets. Guideline 2: pass.'
+            -
+              score: 55
+              text: |-
+                Title: Renew an adult passport by post
+                Summary: Everything you need to know.
+              explanation: 'The summary is vague and does not name the topic. Guideline 2: major, the only issue.'
+        -
+          label: 'Headings and main topic (guidelines 3 and 4)'
+          examples:
+            -
+              score: 100
+              text: '<p>Renewing an adult passport by post takes about six weeks.</p><h2>Documents to renew your passport</h2><p>Your old passport and a recent photo.</p><h2>Passport renewal fees</h2><p>82 euros for adults.</p>'
+              explanation: 'The topic is in the first paragraph and the headings use the words a searcher would. Guidelines 3 and 4: pass.'
+            -
+              score: 92
+              text: '<p>Renewing an adult passport by post takes about six weeks.</p><h2>What you need</h2><p>Your old passport and a recent photo.</p><h2>Costs</h2><p>82 euros for adults.</p>'
+              explanation: 'The headings are vague for a searcher. The topic is still in the first paragraph, so it is minor. Guideline 3: minor, the only issue.'
+        -
+          label: 'Links (guideline 5)'
+          examples:
+            -
+              score: 100
+              text: '<p>Check the <a href="/passport-fees">passport renewal fees</a> before you apply.</p>'
+              explanation: 'The link text describes the destination. Guideline 5: pass.'
+            -
+              score: 92
+              text: '<p>To see the passport renewal fees, <a href="/passport-fees">click here</a>.</p>'
+              explanation: '"Click here" says nothing about the destination. Guideline 5: minor, the only issue.'
+        -
+          label: 'Weighing several issues (all guidelines)'
+          examples:
+            -
+              score: 78
+              text: |-
+                Title: Renew an adult passport by post
+
+                <p>Renewing an adult passport by post takes about six weeks and costs 82 euros, and you need your old passport, a recent photo taken in the last month on a plain light background, the signed application form and a card to pay the fee when you send it.</p><h2>More</h2><p>For the fees, <a href="/passport-fees">click here</a>.</p>
+              explanation: 'A long paragraph, a vague heading and "click here", but no major gap. Guidelines 3, 5 and 6: minor.'
+            -
+              score: 30
+              text: |-
+                Title: Update
+
+                <p>We have made some changes. More soon.</p>
+              explanation: 'The title does not name a topic and no topic appears in the text or a heading. Guidelines 1 and 4: major, two issues.'

@@ -1,0 +1,7 @@
+name: 'Content review: Accessibility'
+description: 'Adds an Accessibility review rule that checks the parts of WCAG 2.1 level AA an editor controls, on every content type. The content review agent of the editorial assistant runs it; edit the rule to fit your site.'
+type: AI
+install:
+  - oe_ai_assistant_content_review
+config:
+  strict: false
