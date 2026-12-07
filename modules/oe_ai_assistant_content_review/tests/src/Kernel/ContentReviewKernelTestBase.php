@@ -59,9 +59,9 @@ abstract class ContentReviewKernelTestBase extends AiEditorialSessionKernelTestB
   /**
    * Creates a rule on news items whose one criterion runs the given agent.
    */
-  protected function createRule(string $agentId = 'content_review'): void {
+  protected function createRule(string $agentId = 'content_review', string $id = 'news_review'): void {
     ReviewRule::create([
-      'id' => 'news_review',
+      'id' => $id,
       'label' => 'News review',
       'record_type' => 'internal',
       'entity_type' => 'node',

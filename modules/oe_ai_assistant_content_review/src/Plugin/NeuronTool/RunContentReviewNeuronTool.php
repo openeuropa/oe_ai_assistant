@@ -67,7 +67,8 @@ final class RunContentReviewNeuronTool extends NeuronToolPluginBase {
     if (!$this->currentUser->hasPermission('run reviews') || !$node->access('view', $this->currentUser)) {
       return 'The editor may not run content reviews on this content.';
     }
-    $rules = $this->recordTypes->getTypeForSubject($node)->rulesFor($node);
+    $type = $this->recordTypes->getTypeForSubject($node);
+    $rules = $type->rulesFor($node);
     if ($rules === []) {
       return 'No content review rule applies to this content.';
     }
@@ -76,21 +77,31 @@ final class RunContentReviewNeuronTool extends NeuronToolPluginBase {
     $lines = [];
     foreach ($rules as $rule) {
       foreach ($rule->getCriteria() as $criterion) {
-        // The orchestrator refuses a second run of a revision while one is
-        // driven or once one finished, as the sidebar does.
-        $previous = $latest[$this->inputHasher->hash($criterion['configuration'] ?? [])] ?? NULL;
-        if ($previous !== NULL && $this->orchestrator->openRunState($previous) === ReviewRecordInterface::STATUS_RUNNING) {
-          $lines[] = sprintf('- %s: already running.', $previous->getCriterionLabel());
+        $hash = $this->inputHasher->hash($criterion['configuration'] ?? []);
+        $previous = $latest[$hash] ?? NULL;
+        // A review of another revision says nothing about this one.
+        $line = $previous === NULL || $type->subjectChangedSince($previous, $node) ? NULL : $this->describeOpenOrFinished($previous);
+        if ($line !== NULL) {
+          $lines[] = $line;
           continue;
         }
-        $finished = [ReviewRecordInterface::STATUS_COMPLETE, ReviewRecordInterface::STATUS_SKIPPED];
-        if ($previous !== NULL && in_array($previous->getStatus(), $finished, TRUE)) {
-          $lines[] = $this->describe($previous) . ' This revision was already reviewed.';
-          continue;
+        try {
+          $record = $this->orchestrator->runCriterion(
+            $node,
+            $criterion,
+            ReviewRecordInterface::TRIGGERED_BY_MANUAL,
+            ReviewRecordInterface::MODALITY_INTERACTIVE,
+          );
+          if ($record !== NULL) {
+            $lines[] = $this->describe($record);
+          }
         }
-        $record = $this->orchestrator->runCriterion($node, $criterion, ReviewRecordInterface::TRIGGERED_BY_MANUAL, ReviewRecordInterface::MODALITY_INTERACTIVE);
-        if ($record !== NULL) {
-          $lines[] = $this->describe($record);
+        catch (\InvalidArgumentException) {
+          // The orchestrator's duplicate guard: another rule with the same
+          // criterion, or a sidebar run, got there first. Report that run.
+          $blocking = $this->recordLoader->loadLatestForSubject($node)[$hash] ?? NULL;
+          $lines[] = ($blocking !== NULL ? $this->describeOpenOrFinished($blocking) : NULL)
+            ?? sprintf('- %s: not run, another review of this content is open.', $criterion['label'] ?? '');
         }
       }
     }
@@ -112,6 +123,21 @@ final class RunContentReviewNeuronTool extends NeuronToolPluginBase {
     $revision = $storage->loadRevision($storage->getLatestRevisionId($node->id()));
 
     return $revision instanceof NodeInterface ? $revision : NULL;
+  }
+
+  /**
+   * Describes the record a new run would duplicate, or NULL if none would.
+   */
+  private function describeOpenOrFinished(ReviewRecordInterface $record): ?string {
+    $label = $record->getCriterionLabel();
+    $finished = [ReviewRecordInterface::STATUS_COMPLETE, ReviewRecordInterface::STATUS_SKIPPED];
+
+    return match (TRUE) {
+      $this->orchestrator->openRunState($record) === ReviewRecordInterface::STATUS_RUNNING => sprintf('- %s: already running.', $label),
+      $this->orchestrator->openRunState($record) === ReviewRecordInterface::STATUS_PAUSED => sprintf('- %s: paused. The editor resumes it in the sidebar.', $label),
+      in_array($record->getStatus(), $finished, TRUE) => $this->describe($record) . ' This revision was already reviewed.',
+      default => NULL,
+    };
   }
 
   /**

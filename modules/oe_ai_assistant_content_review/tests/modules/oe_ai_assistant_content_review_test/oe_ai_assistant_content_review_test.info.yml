@@ -1,0 +1,8 @@
+name: OpenEuropa AI Editorial Assistant - Content review test
+type: module
+description: Test criteria for the content review submodule.
+core_version_requirement: ^11.4
+package: Testing
+hidden: true
+dependencies:
+  - ai_content_review:ai_content_review
