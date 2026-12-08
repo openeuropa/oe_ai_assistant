@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Drupal\Tests\oe_ai_assistant\ExistingSite;
 
 use Drupal\ai_neuron\Entity\NeuronMessageInterface;
+use Drupal\Core\Url;
+use Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\SaveDraftNeuronTool;
@@ -324,6 +326,40 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
+   * The feedback page opens only under the session that holds the feedback.
+   */
+  public function testFeedbackPageOpensOnlyUnderItsSession(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+    $reply = $this->createReply($session, 'The draft is ready.');
+    $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+      'rating' => 'up',
+    ]);
+    $entries = $this->feedbackOf($session);
+    $feedback = reset($entries);
+
+    $this->drupalGet($feedback->toUrl());
+    $this->assertSession()->statusCodeEquals(200);
+
+    // The user can view this second session too. Nothing but the mismatch
+    // of the two ids keeps the page shut here.
+    $other = $this->createSession($user);
+    $this->drupalGet($this->feedbackPageUrl($other, $feedback));
+    $this->assertSession()->statusCodeEquals(404);
+
+    // A session of another user, which this user cannot read. The route
+    // checks access on the feedback alone, so the mismatch is what shuts
+    // the page, and the answer is a 404 rather than a 403.
+    $foreign = $this->createSession($this->createUser(['use oe ai assistant']));
+    $this->drupalGet($this->feedbackPageUrl($foreign, $feedback));
+    $this->assertSession()->statusCodeEquals(404);
+  }
+
+  /**
    * The transcript carries the row id and the feedback of each message.
    */
   public function testGetMessagesCarriesFeedback(): void {
@@ -392,6 +428,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $messages = $this->getMessages($session);
     $this->assertCount(1, $messages[0]['feedback']);
     $this->assertSame('up', $messages[0]['feedback'][0]['rating']);
+
   }
 
   /**
@@ -403,6 +440,16 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
       'save-feedback should return 200. Body: ' . substr($result['body'], 0, 500));
 
     return json_decode($result['body'], TRUE);
+  }
+
+  /**
+   * Builds the feedback page URL that pairs a feedback with a session.
+   */
+  protected function feedbackPageUrl(AiEditorialSessionInterface $session, AiEditorialFeedbackInterface $feedback): Url {
+    return Url::fromRoute('entity.ai_editorial_feedback.canonical', [
+      'ai_editorial_session' => $session->id(),
+      'ai_editorial_feedback' => $feedback->id(),
+    ]);
   }
 
   /**
