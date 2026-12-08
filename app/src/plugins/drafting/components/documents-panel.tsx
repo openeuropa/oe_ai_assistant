@@ -153,7 +153,7 @@ export function DocumentsPanel({
             {uploads.map((upload) => (
               <div
                 key={upload.id}
-                className="flex items-start justify-between gap-3 rounded-md border border-blue-100 bg-blue-50 px-3 py-2"
+                className={`flex items-start justify-between gap-3 rounded-md border px-3 py-2 ${upload.status === "error" ? "border-red-200 bg-red-50" : "border-blue-100 bg-blue-50"}`}
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="truncate text-xs font-medium text-gray-900">
@@ -199,7 +199,7 @@ export function DocumentsPanel({
             {selected.map((document) => (
               <div
                 key={document.id}
-                className="flex items-start justify-between gap-3 rounded-md border border-blue-100 bg-blue-50 px-3 py-2"
+                className={`flex items-start justify-between gap-3 rounded-md border px-3 py-2 ${document.status === "error" ? "border-red-200 bg-red-50" : "border-blue-100 bg-blue-50"}`}
               >
                 <div className="min-w-0 space-y-1">
                   <p className="truncate text-xs font-medium text-gray-900">
@@ -209,9 +209,11 @@ export function DocumentsPanel({
                     {document.meta.type.toUpperCase()} -{" "}
                     {formatFileSize(document.meta.size)}
                   </p>
-                  <output className="block text-xs font-medium text-green-700">
-                    Saved to this session
-                  </output>
+                  {document.status === "done" && (
+                    <output className="block text-xs font-medium text-green-700">
+                      Saved to this session
+                    </output>
+                  )}
                   {/* Extraction progress; a failed document offers a retry. */}
                   <div className="flex items-center gap-2">
                     <DocumentStatusBadge status={document.status} />

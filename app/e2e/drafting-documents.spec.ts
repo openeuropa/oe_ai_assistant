@@ -109,18 +109,70 @@ test.describe("Context document status", () => {
     page,
   }) => {
     const state = await mockDocumentRoutes(page, "error");
-    await openDocumentsPane(page);
+    await page.route("**/api/plugins/drafting/list-documents", (route) =>
+      route.fulfill({
+        json: {
+          documents: [
+            document(state.status),
+            { ...document("done"), id: "doc-2", title: "Ready.pdf" },
+          ],
+        },
+      }),
+    );
+    await page.goto("/#/drafting");
+    const documentsButton = page.getByRole("button", {
+      name: /Context documents/,
+    });
+    await expect(documentsButton).toContainText("2 documents · 1 failed");
+    await expect(
+      documentsButton.locator(".lucide-triangle-alert"),
+    ).toBeVisible();
+    await documentsButton.click();
 
-    const badge = page.locator('[data-testid="document-status"]');
+    const failedCard = page
+      .getByText("Briefing.pdf", { exact: true })
+      .locator("../..");
+    const badge = failedCard.locator('[data-testid="document-status"]');
     await expect(badge).toHaveText("Failed");
+    await expect(failedCard.getByText("Saved to this session")).toHaveCount(0);
+    await expect(page.getByText("Saved to this session")).toHaveCount(1);
 
     await page.getByRole("button", { name: "Retry Briefing.pdf" }).click();
 
     await expect.poll(() => state.extractCalls.length).toBe(1);
     expect(state.extractCalls[0]).toContain('"documentId":"doc-1"');
     await expect(badge).toHaveText("Extracting");
+    await expect(failedCard.getByText("Saved to this session")).toHaveCount(0);
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(documentsButton).not.toContainText("failed");
     state.status = "done";
+    await expect(documentsButton).toHaveText(/Context documents2 documents/, {
+      timeout: 10000,
+    });
+    await documentsButton.click();
     await expect(badge).toHaveText("Ready", { timeout: 10000 });
+    await expect(failedCard.getByText("Saved to this session")).toBeVisible();
+  });
+
+  test("polling flags a processing failure before the documents modal is opened", async ({
+    page,
+  }) => {
+    const state = await mockDocumentRoutes(page, "scheduled");
+    await page.goto("/#/drafting");
+    const documentsButton = page.getByRole("button", {
+      name: /Context documents/,
+    });
+    await expect(documentsButton).toContainText("Processing 1 of 1");
+    state.status = "error";
+    await expect(documentsButton).toContainText("1 document · 1 failed", {
+      timeout: 10000,
+    });
+    await expect(
+      documentsButton.locator(".lucide-triangle-alert"),
+    ).toBeVisible();
+    await documentsButton.click();
+    await expect(page.getByTestId("document-status")).toHaveText("Failed");
+    await expect(page.getByText("Saved to this session")).toHaveCount(0);
   });
 });
 
@@ -186,4 +238,14 @@ test("uploads report saving, success and failure without clearing existing work"
   await expect(page.getByText("Saved.txt", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(input).toHaveValue("Keep my next instruction");
+  const documentsButton = page.getByRole("button", {
+    name: /Context documents/,
+  });
+  await expect(documentsButton).toContainText("2 documents · 1 failed");
+  await expect(documentsButton.locator(".lucide-triangle-alert")).toBeVisible();
+  await documentsButton.click();
+  await expect(page.getByRole("alert")).toContainText("Could not save:");
+  await page.getByRole("button", { name: "Dismiss Failed.txt" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(documentsButton).not.toContainText("failed");
 });

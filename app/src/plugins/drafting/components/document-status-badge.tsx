@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { Loader2, TriangleAlert } from "lucide-react";
 import {
   type DocumentStatusTone,
   describeDocumentStatus,
@@ -31,6 +31,7 @@ export function DocumentStatusBadge({
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE_CLASSES[description.tone]}`}
     >
       {description.busy && <Loader2 size={10} className="animate-spin" />}
+      {status === "error" && <TriangleAlert size={10} aria-hidden="true" />}
       {description.label}
     </span>
   );
