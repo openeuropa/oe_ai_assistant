@@ -7,6 +7,8 @@ namespace Drupal\Tests\oe_ai_assistant\ExistingSite;
 use Drupal\ai_neuron\Entity\NeuronMessageInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\SaveDraftNeuronTool;
+use GuzzleHttp\Client;
+use GuzzleHttp\Promise\Utils;
 
 /**
  * Integration test for the feedback actions of the drafting plugin.
@@ -71,6 +73,80 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
+   * The site stores one feedback when the editor's ratings overlap.
+   */
+  public function testParallelSavesStoreOneFeedback(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+
+    // The test browser sends one request at a time, so the saves would
+    // never overlap. A second HTTP client sends them together, with the
+    // session cookie and the CSRF token of the browser so the site sees
+    // the same user.
+    $cookies = [];
+    foreach ($this->getSession()->getDriver()->getClient()->getCookieJar()->all() as $cookie) {
+      $cookies[] = $cookie->getName() . '=' . $cookie->getValue();
+    }
+    $headers = [
+      'Content-Type' => 'application/json',
+      'X-CSRF-Token' => $this->getCsrfToken(),
+      'Cookie' => implode('; ', $cookies),
+    ];
+    $client = new Client(['base_uri' => $this->baseUrl, 'http_errors' => FALSE]);
+
+    // Overlapping saves do not collide on every try, so one round alone
+    // could pass. Each of the 5 rounds rates a new reply with 6 requests
+    // at once, and alternates up and down like an editor clicking fast.
+    $report = [];
+    $counts = [];
+    $replies = [];
+    foreach (range(1, 5) as $round) {
+      $reply = $this->createReply($session, sprintf('Reply %d.', $round));
+      $replies[] = $reply;
+
+      $promises = [];
+      foreach (range(1, 6) as $i) {
+        $promises[] = $client->postAsync('/api/ai/plugins/drafting/save-feedback', [
+          'headers' => $headers,
+          'body' => json_encode([
+            'sessionId' => $session->id(),
+            'messageId' => $reply->uuid(),
+            'type' => 'message',
+            'rating' => $i % 2 ? 'up' : 'down',
+          ]),
+        ]);
+      }
+
+      // Keep the status codes for the failure message, so a failing round
+      // shows what each of its 6 requests returned.
+      $statuses = array_map(
+        static fn (array $r): int => $r['value']->getStatusCode(),
+        Utils::settle($promises)->wait(),
+      );
+
+      $counts[$round] = count($this->feedbackOn($session, $reply, (int) $user->id()));
+      $report[] = sprintf('round %d: statuses %s, stored %d', $round, implode(',', $statuses), $counts[$round]);
+    }
+
+    $this->assertSame(array_fill(1, 5, 1), $counts, 'One user must hold one feedback per reply. ' . implode('; ', $report));
+
+    $items = array_values(array_filter($this->getMessages($session), static fn (array $m): bool => $m['id'] === $replies[0]->uuid()));
+    $own = array_filter($items[0]['feedback'] ?? [], static fn (array $f): bool => $f['own']);
+    $this->assertCount(1, $own, 'get-messages must return one own feedback on the reply.');
+
+    // One delete leaves the reply with no feedback only if the 6 saves
+    // stored a single entry.
+    $deleted = $this->httpPost('/api/ai/plugins/drafting/delete-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $replies[0]->uuid(),
+      'type' => 'message',
+    ]);
+    $this->assertSame(['deleted' => TRUE], json_decode($deleted['body'], TRUE));
+    $this->assertEmpty($this->feedbackOn($session, $replies[0], (int) $user->id()), 'No feedback must stay after deleted:TRUE.');
+  }
+
+  /**
    * The editor evaluates a draft the save tool stored.
    */
   public function testDraftEvaluation(): void {
@@ -128,6 +204,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
       'type' => 'draft',
     ]);
     $this->assertSame(400, $nothing['status']);
+
   }
 
   /**
@@ -245,6 +322,17 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
       'save-feedback should return 200. Body: ' . substr($result['body'], 0, 500));
 
     return json_decode($result['body'], TRUE);
+  }
+
+  /**
+   * Loads the feedback one user stored on one row of a session.
+   */
+  protected function feedbackOn(AiEditorialSessionInterface $session, NeuronMessageInterface $row, int $uid): array {
+    return array_filter(
+      $this->feedbackOf($session),
+      static fn ($entry): bool => (int) $entry->get('message')->target_id === (int) $row->id()
+        && (int) $entry->getOwnerId() === $uid,
+    );
   }
 
   /**

@@ -13,6 +13,7 @@ use Drupal\oe_ai_assistant\Routing\AiEditorialFeedbackHtmlRouteProvider;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\oe_ai_assistant\AiEditorialFeedbackAccessControlHandler;
+use Drupal\oe_ai_assistant\AiEditorialFeedbackStorageSchema;
 use Drupal\oe_ai_assistant\AiEditorialFeedbackViewBuilder;
 use Drupal\user\EntityOwnerTrait;
 
@@ -40,6 +41,7 @@ use Drupal\user\EntityOwnerTrait;
   ],
   handlers: [
     'access' => AiEditorialFeedbackAccessControlHandler::class,
+    'storage_schema' => AiEditorialFeedbackStorageSchema::class,
     'view_builder' => AiEditorialFeedbackViewBuilder::class,
     'route_provider' => [
       'html' => AiEditorialFeedbackHtmlRouteProvider::class,

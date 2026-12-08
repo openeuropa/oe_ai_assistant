@@ -21,6 +21,7 @@ use Drupal\oe_ai_assistant\Service\Drafting\DocumentRepositoryInterface;
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
 use Drupal\oe_ai_assistant\Exception\DraftingTemplateException;
 use Drupal\oe_ai_assistant\Exception\DraftingToneException;
+use Drupal\oe_ai_assistant\Exception\FeedbackValidationException;
 use Drupal\oe_ai_assistant\Plugin\AiAssistantPluginBase;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\AmendDraftNeuronTool;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\RequestDraftNeuronTool;
@@ -547,29 +548,12 @@ class DraftingPlugin extends AiAssistantPluginBase {
     $type = (string) $body['type'];
     $row = $this->feedbackTarget($session, (string) $body['messageId'], $type);
 
-    $feedback = $this->ownFeedback($session, $row, $type) ?? $this->entityTypeManager
-      ->getStorage('ai_editorial_feedback')
-      ->create([
-        'type' => $type,
-        'session' => $session->id(),
-        'message' => $row->id(),
-        'uid' => $this->currentUser->id(),
-      ]);
-
-    // A body replaces the whole feedback, so a field the body leaves out is
-    // written back as NULL. The list covers both bundles, and each bundle
-    // carries only its own fields.
-    foreach (['rating', 'quality', 'issues', 'remark'] as $field) {
-      if ($feedback->hasField($field)) {
-        $feedback->set($field, $body[$field] ?? NULL);
-      }
+    try {
+      $feedback = $session->saveFeedback($row, $type, $body);
     }
-
-    $violations = $feedback->validate();
-    if ($violations->count() > 0) {
-      throw new ActionException('invalid_request', (string) $violations->get(0)->getMessage(), 400);
+    catch (FeedbackValidationException $e) {
+      throw new ActionException('invalid_request', (string) $e->getViolations()->get(0)->getMessage(), 400);
     }
-    $feedback->save();
 
     return $this->feedbackItem($feedback);
   }
@@ -589,7 +573,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
     $type = (string) $body['type'];
     $row = $this->feedbackTarget($session, (string) $body['messageId'], $type);
 
-    $feedback = $this->ownFeedback($session, $row, $type);
+    $feedback = $session->ownFeedback($row, $type);
     // A second delete, or a delete of feedback this user never gave, asks
     // for the state we are already in. Report that nothing was removed
     // rather than failing the request.
@@ -695,34 +679,6 @@ class DraftingPlugin extends AiAssistantPluginBase {
   }
 
   /**
-   * Loads the feedback the current user gave on one row.
-   *
-   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
-   *   The session.
-   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
-   *   The row the feedback is on.
-   * @param string $type
-   *   The kind of feedback, 'message' or 'draft'.
-   *
-   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface|null
-   *   The feedback, or NULL when this user has given none.
-   */
-  private function ownFeedback(ContentCreationSessionInterface $session, NeuronMessageInterface $row, string $type): ?AiEditorialFeedbackInterface {
-    $found = $this->entityTypeManager->getStorage('ai_editorial_feedback')
-      ->loadByProperties([
-        'type' => $type,
-        'session' => $session->id(),
-        'message' => $row->id(),
-        'uid' => $this->currentUser->id(),
-      ]);
-    // A user holds at most one feedback of each kind per row, so the first
-    // match is the only one.
-    $feedback = reset($found);
-
-    return $feedback instanceof AiEditorialFeedbackInterface ? $feedback : NULL;
-  }
-
-  /**
    * Reads the feedback of a session the current user may see.
    *
    * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
@@ -732,18 +688,13 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *   The feedback items, grouped by the UUID of the row they are on.
    */
   private function feedbackByMessage(ContentCreationSessionInterface $session): array {
-    $conditions = ['session' => $session->id()];
-    if (!$this->currentUser->hasPermission('audit ai editorial session')) {
-      $conditions['uid'] = $this->currentUser->id();
-    }
-    $entries = $this->entityTypeManager->getStorage('ai_editorial_feedback')
-      ->loadByProperties($conditions);
-    // loadByProperties() keys the entries by id, and ids grow with time, so
-    // sorting the keys gives each message its feedback oldest first.
-    ksort($entries);
+    // An editor reads their own feedback, and an auditor reads everyone's.
+    $uid = $this->currentUser->hasPermission('audit ai editorial session')
+      ? NULL
+      : (int) $this->currentUser->id();
 
     $grouped = [];
-    foreach ($entries as $entry) {
+    foreach ($session->feedback($uid) as $entry) {
       $row = $entry->getMessage();
       if ($row === NULL) {
         continue;
