@@ -315,11 +315,14 @@ DraftingSaveFeedbackOnMessageRequest:
     remark:
       type: string
       description: What made the reply good or bad.
+      minLength: 1
+      maxLength: 500
 
 DraftingSaveFeedbackOnDraftRequest:
   description: >
     An evaluation of a saved draft. It must carry at least one of
-    quality, issues and remark.
+    quality, issues and remark. An empty remark does not count as one of
+    the three.
   # An anyOf branch that lists only required keys has nothing for
   # openapi-typescript to emit, so the branch renders as "unknown". Beside
   # properties, the anyOf becomes a union with the fields. TypeScript reads
@@ -363,6 +366,8 @@ DraftingSaveFeedbackOnDraftValues:
     remark:
       type: string
       description: Anything else about the draft.
+      minLength: 1
+      maxLength: 500
 
 DraftingDeleteFeedbackRequest:
   type: object

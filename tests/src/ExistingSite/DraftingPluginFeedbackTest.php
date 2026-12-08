@@ -205,6 +205,38 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     ]);
     $this->assertSame(400, $nothing['status']);
 
+    // The "at least one of quality, issues and remark" rule looks at the
+    // keys of the body, so an empty remark satisfies it. The minLength of
+    // the remark refuses this body.
+    $noText = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'draft',
+      'remark' => '',
+    ]);
+    $this->assertSame(400, $noText['status'], 'An evaluation of an empty remark alone is refused.');
+
+    // The remark field itself has no length limit, so the maxLength of
+    // the request contract is the only cap. These two bodies pin it at
+    // 500 characters.
+    $atLimit = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+      'rating' => 'up',
+      'remark' => str_repeat('a', 500),
+    ]);
+    $this->assertSame(200, $atLimit['status'], 'A remark of 500 characters is stored.');
+
+    $tooLong = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->uuid(),
+      'type' => 'message',
+      'rating' => 'up',
+      'remark' => str_repeat('a', 501),
+    ]);
+    $this->assertSame(400, $tooLong['status'], 'A longer remark is refused.');
+
   }
 
   /**

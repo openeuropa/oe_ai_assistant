@@ -605,7 +605,7 @@ export interface components {
             /** @description What made the reply good or bad. */
             remark?: string;
         };
-        /** @description An evaluation of a saved draft. It must carry at least one of quality, issues and remark. */
+        /** @description An evaluation of a saved draft. It must carry at least one of quality, issues and remark. An empty remark carries nothing, so the remark of either kind of feedback holds one character at least. */
         DraftingSaveFeedbackOnDraftRequest: components["schemas"]["DraftingSaveFeedbackOnDraftValues"] & (unknown | unknown | unknown);
         /** @description The fields of an evaluation of a saved draft. */
         DraftingSaveFeedbackOnDraftValues: {

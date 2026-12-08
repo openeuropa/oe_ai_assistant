@@ -62,7 +62,7 @@ final class SessionFeedbackController extends ControllerBase {
         (string) ($entry->get('type')->entity?->label() ?? $entry->bundle()),
         (string) ($entry->getOwner()?->getDisplayName() ?? '-'),
         $this->summary($entry),
-        $entry->get('remark')->value === NULL ? $this->t('No') : $this->t('Yes'),
+        $entry->get('remark')->isEmpty() ? $this->t('No') : $this->t('Yes'),
         $this->dateFormatter->format($entry->getCreatedTime(), 'short'),
         $this->dateFormatter->format($entry->getChangedTime(), 'short'),
         [

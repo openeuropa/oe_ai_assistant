@@ -346,6 +346,13 @@ class AiEditorialSession extends ContentEntityBase implements AiEditorialSession
       }
     }
 
+    // The request contract refuses an empty remark, but spaces alone
+    // pass its minLength. Stored as they are, they count as a remark.
+    // The feedback page prints Yes in its Remark column, and
+    // get-messages returns the spaces.
+    $remark = trim((string) $feedback->get('remark')->value);
+    $feedback->set('remark', $remark === '' ? NULL : $remark);
+
     $violations = $feedback->validate();
     if ($violations->count() > 0) {
       throw new FeedbackValidationException($violations);
