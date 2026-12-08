@@ -320,3 +320,9 @@ deleteFeedback:
               $ref: "../../openapi.yaml#/components/schemas/ApiError"
       "403":
         $ref: "../../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        description: The message does not belong to the session.
+        content:
+          application/json:
+            schema:
+              $ref: "../../openapi.yaml#/components/schemas/ApiError"

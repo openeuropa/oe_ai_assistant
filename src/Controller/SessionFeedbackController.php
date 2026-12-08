@@ -110,6 +110,12 @@ final class SessionFeedbackController extends ControllerBase {
       if ($owner !== NULL) {
         $cacheability->addCacheableDependency($owner);
       }
+      // The Type column prints the bundle's label, which can be renamed.
+      // A page cached before a rename would keep showing the old label.
+      $bundle = $entry->get('type')->entity;
+      if ($bundle !== NULL) {
+        $cacheability->addCacheableDependency($bundle);
+      }
     }
     $cacheability->applyTo($build);
 

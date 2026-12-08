@@ -270,8 +270,6 @@ class AiEditorialSession extends ContentEntityBase implements AiEditorialSession
       $conditions['uid'] = $uid;
     }
     $entries = $this->feedbackStorage()->loadByProperties($conditions);
-    // loadByProperties() keys the entries by id and ids grow with time, so
-    // sorting the keys gives us the oldest entry first.
     ksort($entries);
 
     return array_values($entries);

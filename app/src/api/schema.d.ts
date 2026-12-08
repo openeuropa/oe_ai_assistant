@@ -605,7 +605,7 @@ export interface components {
             /** @description What made the reply good or bad. */
             remark?: string;
         };
-        /** @description An evaluation of a saved draft. It must carry at least one of quality, issues and remark. An empty remark carries nothing, so the remark of either kind of feedback holds one character at least. */
+        /** @description An evaluation of a saved draft. It must carry at least one of quality, issues and remark. An empty remark does not count as one of the three. */
         DraftingSaveFeedbackOnDraftRequest: components["schemas"]["DraftingSaveFeedbackOnDraftValues"] & (unknown | unknown | unknown);
         /** @description The fields of an evaluation of a saved draft. */
         DraftingSaveFeedbackOnDraftValues: {
@@ -1222,6 +1222,15 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+            /** @description The message does not belong to the session. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     postEchoStream: {
