@@ -384,16 +384,6 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $this->assertSame($reply->uuid(), $messages[0]['id']);
     $this->assertCount(1, $messages[0]['feedback']);
     $this->assertSame('up', $messages[0]['feedback'][0]['rating']);
-
-    // An administrator holds every operation on a feedback and opens the
-    // feedback page, so the chat shows them every entry as well.
-    $admin = $this->createUser(['use oe ai assistant', 'administer ai editorial sessions']);
-    $this->loginUser($admin);
-    $messages = $this->getMessages($session);
-    $this->assertCount(2, $messages[0]['feedback'], 'The chat shows an administrator every entry.');
-    $this->assertSame([FALSE, FALSE], array_column($messages[0]['feedback'], 'own'));
-    $this->drupalGet($session->toUrl('feedback'));
-    $this->assertSession()->statusCodeEquals(200);
     $this->assertTrue($messages[0]['feedback'][0]['own']);
   }
 
@@ -442,6 +432,15 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $this->assertCount(1, $messages[0]['feedback']);
     $this->assertSame('up', $messages[0]['feedback'][0]['rating']);
 
+    // An administrator reaches every feedback in the session.
+    // The chat shows them every entry and the feedback page opens for them.
+    $admin = $this->createUser(['use oe ai assistant', 'administer ai editorial sessions']);
+    $this->loginUser($admin);
+    $messages = $this->getMessages($session);
+    $this->assertCount(2, $messages[0]['feedback'], 'The chat shows an administrator every entry.');
+    $this->assertSame([FALSE, FALSE], array_column($messages[0]['feedback'], 'own'));
+    $this->drupalGet($session->toUrl('feedback'));
+    $this->assertSession()->statusCodeEquals(200);
   }
 
   /**
