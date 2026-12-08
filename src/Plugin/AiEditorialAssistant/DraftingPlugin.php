@@ -654,8 +654,12 @@ class DraftingPlugin extends AiAssistantPluginBase {
     $metaType = (string) (($row->getMeta() ?? [])['type'] ?? '');
 
     if ($type === 'message') {
+      // A model can answer with words and ask for a tool in one message.
+      // Neuron keeps the words on that one tool_call row, and the editor
+      // reads them in the transcript as a reply. So the row takes a rating.
+      // A tool_call_result row holds the output of a tool and takes none.
       return (string) $row->get('role')->value === 'assistant'
-        && !in_array($metaType, ['tool_call', 'tool_call_result'], TRUE)
+        && $metaType !== 'tool_call_result'
         && MessageContent::toText((array) ($row->getContent() ?? [])) !== '';
     }
 

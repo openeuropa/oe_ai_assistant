@@ -6,9 +6,15 @@ namespace Drupal\Tests\oe_ai_assistant\ExistingSite;
 
 use Drupal\ai_neuron\Entity\NeuronMessageInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
+use Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\SaveDraftNeuronTool;
 use GuzzleHttp\Client;
 use GuzzleHttp\Promise\Utils;
+use NeuronAI\Chat\Messages\AssistantMessage;
+use NeuronAI\Chat\Messages\ToolCallMessage;
+use NeuronAI\Chat\Messages\ToolResultMessage;
+use NeuronAI\Chat\Messages\UserMessage;
+use NeuronAI\Tools\ToolCall;
 
 /**
  * Integration test for the feedback actions of the drafting plugin.
@@ -272,6 +278,49 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
       'rating' => 'up',
     ]);
     $this->assertSame(404, $unknown['status']);
+  }
+
+  /**
+   * The editor rates the words the model writes beside a tool call.
+   */
+  public function testTextBeforeToolCallTakesRating(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+
+    // Write the 4 rows of one chat turn through the store the agent uses.
+    // The rows then carry the roles and the meta types of a drafting run:
+    // 1. The prompt of the user.
+    // 2. An answer with text and a tool call in the same row, as
+    //    \Drupal\ai_neuron\Providers\DrupalAiProvider::toMessage() builds it.
+    // 3. The result of the tool call, which settles it.
+    // 4. The last reply of the model.
+    $store = \Drupal::service(EditorialMessageStore::class)->forSession($session);
+    $thread = $session->editorialThread();
+    $store->append($thread, new UserMessage('Please draft it, go ahead.'));
+    $call = new ToolCall('drafting_draft_content', 'call_1', []);
+    $store->append($thread, new ToolCallMessage('Sure, drafting now.', [$call]));
+    $settled = new ToolCall('drafting_draft_content', 'call_1', []);
+    $settled->setResult(json_encode(['version' => '1.0']));
+    $store->append($thread, new ToolResultMessage([$settled]));
+    $store->append($thread, new AssistantMessage('Draft 1.0 is ready.'));
+
+    // The transcript shows the text of the tool call row as an assistant
+    // reply. It has an id of its own, so the client shows it like any other
+    // reply.
+    $messages = $this->getMessages($session);
+    $intro = array_values(array_filter($messages, static fn (array $m): bool => ($m['content'] ?? NULL) === 'Sure, drafting now.'));
+    $this->assertCount(1, $intro, 'The transcript shows the text of the tool call row. ' . json_encode($messages));
+    $this->assertSame('assistant', $intro[0]['role']);
+    $this->assertNotEmpty($intro[0]['id']);
+
+    $rated = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $intro[0]['id'],
+      'type' => 'message',
+      'rating' => 'up',
+    ]);
+    $this->assertSame(200, $rated['status'], 'The reply must take a rating. Body: ' . $rated['body']);
   }
 
   /**
