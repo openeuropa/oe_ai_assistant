@@ -335,9 +335,8 @@ class AiEditorialSession extends ContentEntityBase implements AiEditorialSession
     ]);
     assert($feedback instanceof AiEditorialFeedbackInterface);
 
-    // A save replaces the whole feedback, so a field the values leave out
-    // is cleared. The four names cover both bundles, and the hasField()
-    // check skips the ones this bundle does not have.
+    // Each save replaces all the values of the feedback. A field that is
+    // not in the request becomes NULL.
     foreach (['rating', 'quality', 'issues', 'remark'] as $field) {
       if ($feedback->hasField($field)) {
         $feedback->set($field, $values[$field] ?? NULL);

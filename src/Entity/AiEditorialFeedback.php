@@ -8,9 +8,9 @@ use Drupal\ai_neuron\Entity\NeuronMessageInterface;
 use Drupal\Component\Render\PlainTextOutput;
 use Drupal\Core\Entity\Attribute\ContentEntityType;
 use Drupal\Core\Entity\ContentEntityBase;
+use Drupal\Core\Entity\Routing\AdminHtmlRouteProvider;
 use Drupal\Core\Entity\EntityChangedTrait;
 use Drupal\Core\Entity\EntityTypeInterface;
-use Drupal\oe_ai_assistant\Routing\AiEditorialFeedbackHtmlRouteProvider;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\oe_ai_assistant\AiEditorialFeedbackAccessControlHandler;
@@ -20,12 +20,6 @@ use Drupal\user\EntityOwnerTrait;
 
 /**
  * Defines the feedback a user gave on one message of an editorial session.
- *
- * The bundle says which kind this is, either a thumbs up or down on an
- * assistant reply (message) or a review of a draft the session saved
- * (draft), and it carries the configured fields the user fills in. The base
- * fields below only record who gave the feedback, in which session, and on
- * which row of the conversation.
  */
 #[ContentEntityType(
   id: 'ai_editorial_feedback',
@@ -45,7 +39,7 @@ use Drupal\user\EntityOwnerTrait;
     'storage_schema' => AiEditorialFeedbackStorageSchema::class,
     'view_builder' => AiEditorialFeedbackViewBuilder::class,
     'route_provider' => [
-      'html' => AiEditorialFeedbackHtmlRouteProvider::class,
+      'html' => AdminHtmlRouteProvider::class,
     ],
   ],
   links: [

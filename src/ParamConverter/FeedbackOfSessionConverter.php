@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\ParamConverter;
 
-use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\ParamConverter\ParamConverterInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface;
 use Symfony\Component\Routing\Route;
@@ -37,13 +36,11 @@ class FeedbackOfSessionConverter implements ParamConverterInterface {
     // The route only checks access on the feedback, so the page would open
     // under a session that does not hold it. Core takes a converter that
     // returns NULL as a parameter it could not convert, and answers 404.
-    // The manager converts the parameters in the order the route lists
-    // them, so the session is an id here and an entity on a route that
-    // declares it first.
-    $session = $defaults['ai_editorial_session'] ?? NULL;
-    $sessionId = $session instanceof EntityInterface ? $session->id() : $session;
+    // Nothing upcasts the session on this route, so $defaults holds its
+    // raw id and not a session entity.
+    $sessionId = (string) ($defaults['ai_editorial_session'] ?? '');
 
-    return (string) $feedback->getSession()?->id() === (string) $sessionId ? $feedback : NULL;
+    return (string) $feedback->getSession()?->id() === $sessionId ? $feedback : NULL;
   }
 
   /**
@@ -54,7 +51,9 @@ class FeedbackOfSessionConverter implements ParamConverterInterface {
       return FALSE;
     }
 
-    return isset(($route->getOption('parameters') ?? [])['ai_editorial_session']);
+    // There is only a pair to check when the session is in the path.
+    // Core's entity converter handles every other route on its own.
+    return str_contains($route->getPath(), '{ai_editorial_session}');
   }
 
 }

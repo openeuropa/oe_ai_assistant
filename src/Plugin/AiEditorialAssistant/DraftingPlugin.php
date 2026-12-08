@@ -651,30 +651,48 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *   TRUE when the row takes it.
    */
   private function takesFeedback(NeuronMessageInterface $row, string $type): bool {
-    $metaType = (string) (($row->getMeta() ?? [])['type'] ?? '');
+    return match ($type) {
+      'message' => $this->isAssistantText($row),
+      'draft' => $this->isSavedDraft($row),
+      default => FALSE,
+    };
+  }
 
-    if ($type === 'message') {
-      // A model can answer with words and ask for a tool in one message.
-      // Neuron keeps the words on that one tool_call row, and the editor
-      // reads them in the transcript as a reply. So the row takes a rating.
-      // A tool_call_result row holds the output of a tool and takes none.
-      return (string) $row->get('role')->value === 'assistant'
-        && $metaType !== 'tool_call_result'
-        && MessageContent::toText((array) ($row->getContent() ?? [])) !== '';
-    }
-
-    if ($metaType !== 'tool_call_result') {
+  /**
+   * Says whether a row is an assistant reply with text in it.
+   */
+  private function isAssistantText(NeuronMessageInterface $row): bool {
+    if ((string) $row->get('role')->value !== 'assistant') {
       return FALSE;
     }
+
+    // A tool_call_result row holds the output of a tool, which nobody rates.
+    // A tool_call row is different, because a model can answer with words
+    // and ask for a tool in one message. Neuron keeps those words on the
+    // tool_call row, where the editor reads them as a reply.
+    if ((string) (($row->getMeta() ?? [])['type'] ?? '') === 'tool_call_result') {
+      return FALSE;
+    }
+
+    return MessageContent::toText((array) ($row->getContent() ?? [])) !== '';
+  }
+
+  /**
+   * Says whether a row is the result of a save that wrote a draft.
+   */
+  private function isSavedDraft(NeuronMessageInterface $row): bool {
+    // A row that is not a tool_call_result has no tool results.
+    // getToolResults() returns an empty array for it. Every entry it does
+    // return has both a name and a result, so the loop needs no guard.
     foreach ($row->getToolResults() as $result) {
-      if (($result['name'] ?? '') !== SaveDraftNeuronTool::TOOL_ID) {
+      if ($result['name'] !== SaveDraftNeuronTool::TOOL_ID) {
         continue;
       }
+
       // A save that failed settles its call too, answering 'error' instead
       // of the 'nodeId' of a saved draft. There is nothing for the editor
       // to evaluate, so that result takes no feedback.
-      $saved = is_array($result['result'] ?? NULL) ? $result['result'] : [];
-      if (isset($saved['nodeId'])) {
+      if (is_array($result['result']) && isset($result['result']['nodeId'])) {
         return TRUE;
       }
     }

@@ -14,12 +14,6 @@ use Drupal\oe_ai_assistant\Form\AiEditorialFeedbackTypeForm;
 
 /**
  * Defines the AI editorial feedback bundle entity.
- *
- * The module ships the two bundles it collects feedback for. The forms and
- * the route provider below are there for Field UI, which hangs "Manage
- * fields" off the bundle's edit form. That route is the
- * field_ui_base_route of the feedback entity, and without it the fields
- * configured per bundle cannot be managed.
  */
 #[ConfigEntityType(
   id: 'ai_editorial_feedback_type',
