@@ -329,7 +329,9 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
    * The feedback page opens only under the session that holds the feedback.
    */
   public function testFeedbackPageOpensOnlyUnderItsSession(): void {
-    $user = $this->createUser(['use oe ai assistant']);
+    // The name holds a character that HTML escapes. The title of the page
+    // has to show the apostrophe and not its code.
+    $user = $this->createUser(['use oe ai assistant'], "D'Amico_" . $this->randomMachineName(4));
     $this->loginUser($user);
     $session = $this->createSession($user);
     $reply = $this->createReply($session, 'The draft is ready.');
@@ -344,6 +346,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
 
     $this->drupalGet($feedback->toUrl());
     $this->assertSession()->statusCodeEquals(200);
+    $this->assertSession()->elementTextContains('css', 'h1', 'Message by ' . $user->getDisplayName());
 
     // The user can view this second session too. Nothing but the mismatch
     // of the two ids keeps the page shut here.
