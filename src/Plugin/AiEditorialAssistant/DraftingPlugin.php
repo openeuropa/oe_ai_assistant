@@ -692,10 +692,15 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *   The feedback items, grouped by the UUID of the row they are on.
    */
   private function feedbackByMessage(ContentCreationSessionInterface $session): array {
-    // An editor reads their own feedback, and an auditor reads everyone's.
-    $uid = $this->currentUser->hasPermission('audit ai editorial session')
-      ? NULL
-      : (int) $this->currentUser->id();
+    // The feedback page admits an auditor and an administrator, and the
+    // access handler of a feedback gives the administrator every operation.
+    // A filter on the audit permission alone would count one thing in the
+    // chat and another on the page, for the same reader.
+    $readsEveryone = $this->currentUser->hasPermission('audit ai editorial session')
+      || $this->currentUser->hasPermission('administer ai editorial sessions');
+
+    // An editor reads their own feedback.
+    $uid = $readsEveryone ? NULL : (int) $this->currentUser->id();
 
     $grouped = [];
     foreach ($session->feedback($uid) as $entry) {
