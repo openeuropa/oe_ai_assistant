@@ -199,9 +199,9 @@ export function DocumentsPanel({
             {selected.map((document) => (
               <div
                 key={document.id}
-                className={`flex items-start justify-between gap-3 rounded-md border px-3 py-2 ${document.status === "error" ? "border-red-200 bg-red-50" : "border-blue-100 bg-blue-50"}`}
+                className={`flex items-stretch justify-between gap-3 rounded-md border px-3 py-2 ${document.status === "error" ? "border-red-200 bg-red-50" : "border-blue-100 bg-blue-50"}`}
               >
-                <div className="min-w-0 space-y-1">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <p className="truncate text-xs font-medium text-gray-900">
                     {document.title}
                   </p>
@@ -215,7 +215,7 @@ export function DocumentsPanel({
                     </output>
                   )}
                   {/* Extraction progress; a failed document offers a retry. */}
-                  <div className="flex items-center gap-2">
+                  <div className="mt-auto flex items-center gap-2 pt-2">
                     <DocumentStatusBadge status={document.status} />
                     {document.status === "error" && (
                       <button
@@ -233,7 +233,7 @@ export function DocumentsPanel({
                 </div>
                 <button
                   type="button"
-                  className="cursor-pointer rounded-md p-1 text-gray-400 hover:bg-white hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="shrink-0 cursor-pointer self-start rounded-md p-1 text-gray-400 hover:bg-white hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={`Remove ${document.title}`}
                   onClick={() => setPendingRemoval(document)}
                   disabled={isSaving}
