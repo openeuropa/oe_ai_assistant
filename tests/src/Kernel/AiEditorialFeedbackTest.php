@@ -75,6 +75,9 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
    */
   public function testAccessors(): void {
     $author = $this->createUser();
+    // The apostrophe is the point of this name. A label that escapes its
+    // placeholders would read D&#039;Amico.
+    $author->setUsername("D'Amico")->save();
     $session = $this->createSession($author);
     $row = $this->createRow($session);
 
@@ -85,7 +88,7 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
     $this->assertSame($row->id(), $feedback->getMessage()?->id());
     $this->assertSame((int) $author->id(), (int) $feedback->getOwnerId());
     $this->assertGreaterThan(0, $feedback->getCreatedTime());
-    $this->assertSame('Message by ' . $author->getDisplayName(), $feedback->label());
+    $this->assertSame("Message by D'Amico", $feedback->label());
   }
 
   /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\oe_ai_assistant\Entity;
 
 use Drupal\ai_neuron\Entity\NeuronMessageInterface;
+use Drupal\Component\Render\PlainTextOutput;
 use Drupal\Core\Entity\Attribute\ContentEntityType;
 use Drupal\Core\Entity\ContentEntityBase;
 use Drupal\Core\Entity\EntityChangedTrait;
@@ -66,13 +67,16 @@ class AiEditorialFeedback extends ContentEntityBase implements AiEditorialFeedba
   public function label(): string {
     $type = $this->get('type')->entity?->label() ?? $this->bundle();
 
-    return (string) new TranslatableMarkup('@type by @user', [
+    $label = new TranslatableMarkup('@type by @user', [
       '@type' => $type,
-      // Cancelling the account leaves the uid reference dangling, so
-      // getOwner() returns NULL. Without a fallback the label would come out
-      // as "Message by " and look like a bug.
+      // Cancelling the account leaves the uid dangling, so getOwner() is NULL.
       '@user' => $this->getOwner()?->getDisplayName() ?? new TranslatableMarkup('a deleted user'),
     ]);
+
+    // Casting a TranslatableMarkup to a string escapes its placeholders, so
+    // the apostrophe in a name like D'Amico becomes &#039;. Whoever prints
+    // the label escapes that again, and the user reads D&#039;Amico.
+    return PlainTextOutput::renderFromHtml((string) $label);
   }
 
   /**
