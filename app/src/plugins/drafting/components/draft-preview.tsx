@@ -36,6 +36,10 @@ import {
 import { getConfig } from "@/config";
 import { displayDraftVersion } from "../draft-version";
 import { formatDraftDate } from "../format-draft-date";
+import {
+  type PreviewViewport,
+  usePreviewPreferences,
+} from "../preview-preferences";
 import { buildPreviewUrl } from "../preview-url";
 import type { DraftingPluginConfig } from "../types";
 import { ContentTableBody } from "./content-table";
@@ -43,14 +47,11 @@ import { ContentTableBody } from "./content-table";
 /** The two views the pane can show. */
 type PreviewTab = "live" | "data";
 
-/** The viewport presets offered by the toolbar. */
-type ViewportSize = "mobile" | "tablet" | "desktop";
-
 /**
  * Iframe width per viewport preset, in CSS pixels. Desktop uses a real
  * desktop viewport, scaled to fit the pane.
  */
-const VIEWPORT_WIDTHS: Record<ViewportSize, number> = {
+const VIEWPORT_WIDTHS: Record<PreviewViewport, number> = {
   desktop: 1440,
   mobile: 375,
   tablet: 768,
@@ -268,7 +269,7 @@ export function DraftPreview({
   const [activeTab, setActiveTab] = useState<PreviewTab>(
     hasLivePreview ? defaultTab : "data",
   );
-  const [viewport, setViewport] = useState<ViewportSize>("desktop");
+  const { viewport, setViewport } = usePreviewPreferences();
   // Fullscreen turns the whole pane (header included) into a page
   // overlay, so the tabs, toolbar and save action stay available.
   const [isFullscreen, setIsFullscreen] = useState(false);

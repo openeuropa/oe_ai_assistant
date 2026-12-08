@@ -11,7 +11,12 @@
  * the expanded default.
  */
 
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect } from "react";
+import {
+  MAX_PREVIEW_WIDTH,
+  MIN_PREVIEW_WIDTH,
+  usePreviewPreferences,
+} from "../preview-preferences";
 import { setDraftingState, useDraftingSlice } from "../store";
 
 interface ArtifactPaneProps {
@@ -25,7 +30,7 @@ interface ArtifactPaneProps {
 }
 
 export function ArtifactPane({ canCollapse, children }: ArtifactPaneProps) {
-  const [width, setWidth] = useState(60);
+  const { width, setWidth } = usePreviewPreferences();
   const { isArtifactCollapsed } = useDraftingSlice();
 
   // Escape collapses the expanded pane. Open modals own the Escape key:
@@ -62,8 +67,8 @@ export function ArtifactPane({ canCollapse, children }: ArtifactPaneProps) {
         <input
           type="range"
           aria-label="Preview width"
-          min={35}
-          max={70}
+          min={MIN_PREVIEW_WIDTH}
+          max={MAX_PREVIEW_WIDTH}
           value={width}
           onChange={(event) => setWidth(Number(event.target.value))}
           className="w-28 cursor-ew-resize accent-blue-600"

@@ -490,6 +490,16 @@ test("desktop preview uses desktop media queries and the workspace adapts", asyn
   expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
     375,
   );
+  // Both independent choices survive a full page reload.
+  await page.reload();
+  await expect(slider).toHaveValue("59");
+  await expect(
+    page.getByRole("button", { name: "Mobile (375px)" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(frame.locator("body")).toHaveText("Desktop preview");
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    375,
+  );
   await page.setViewportSize({ width: 600, height: 900 });
   await expect(slider).toBeHidden();
   const chat = await page.getByRole("textbox").boundingBox();
