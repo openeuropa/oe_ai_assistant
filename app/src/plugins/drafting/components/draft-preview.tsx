@@ -16,6 +16,7 @@ import {
   CircleCheck,
   CircleDashed,
   Eye,
+  GripVertical,
   Loader2,
   Maximize2,
   Minimize2,
@@ -26,13 +27,7 @@ import {
   Table,
   Tablet,
 } from "lucide-react";
-import {
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { getConfig } from "@/config";
 import { displayDraftVersion } from "../draft-version";
 import { formatDraftDate } from "../format-draft-date";
@@ -47,15 +42,21 @@ import { ContentTableBody } from "./content-table";
 /** The two views the pane can show. */
 type PreviewTab = "live" | "data";
 
-/**
- * Iframe width per viewport preset, in CSS pixels. Desktop uses a real
- * desktop viewport, scaled to fit the pane.
- */
+/** Width each viewport preset starts at, in CSS pixels. */
 const VIEWPORT_WIDTHS: Record<PreviewViewport, number> = {
   desktop: 1440,
   mobile: 375,
   tablet: 768,
 };
+
+/** Narrowest a dragged frame may get, in CSS pixels. */
+const MIN_FRAME_WIDTH = 240;
+
+/** Widest a dragged frame may get, in CSS pixels. */
+const MAX_FRAME_WIDTH = 2560;
+
+/** Pixels one arrow key press moves a frame edge by. */
+const FRAME_WIDTH_STEP = 20;
 
 /** Props for the draft preview pane. */
 interface DraftPreviewProps {
@@ -137,6 +138,78 @@ function ToolbarButton({
 }
 
 /**
+ * Drag handle on one edge of the device frame.
+ *
+ * The frame is centered, so widening it moves both of its edges
+ * outwards. Dragging the left handle to the left has to widen the frame,
+ * which is why each side applies the pointer distance with its own sign.
+ */
+function FrameHandle({
+  side,
+  width,
+  onResize,
+}: {
+  side: "left" | "right";
+  /** Current frame width, in CSS pixels. */
+  width: number;
+  /** Asks for a new width. The caller clamps it. */
+  onResize: (width: number) => void;
+}) {
+  // Pointer position and frame width at the start of the current drag.
+  const start = useRef<{ x: number; width: number } | null>(null);
+  const direction = side === "right" ? 1 : -1;
+
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: this splitter is focusable and carries a grip; an hr is static and takes no children
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Preview frame ${side} edge`}
+      aria-valuenow={Math.round(width)}
+      tabIndex={0}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        event.preventDefault();
+        start.current = { x: event.clientX, width };
+      }}
+      onPointerMove={(event) => {
+        if (!start.current) {
+          return;
+        }
+        const travel = (event.clientX - start.current.x) * direction;
+        onResize(start.current.width + travel);
+      }}
+      onPointerUp={(event) => {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+        start.current = null;
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft") {
+          onResize(width - FRAME_WIDTH_STEP * direction);
+        } else if (event.key === "ArrowRight") {
+          onResize(width + FRAME_WIDTH_STEP * direction);
+        } else {
+          return;
+        }
+        event.preventDefault();
+      }}
+      className={`group absolute inset-y-0 z-20 flex w-4 cursor-col-resize touch-none items-center justify-center hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none ${
+        side === "right" ? "right-0" : "left-0"
+      }`}
+    >
+      {/* The same grip as the splitter on the pane's left edge, so the
+          two resize controls look alike. */}
+      <span
+        aria-hidden="true"
+        className="flex h-8 w-4 items-center justify-center rounded-full border border-gray-300 bg-white text-gray-400 shadow-sm group-hover:border-blue-300 group-hover:text-blue-600"
+      >
+        <GripVertical size={12} />
+      </span>
+    </div>
+  );
+}
+
+/**
  * The live preview iframe with its loading spinner.
  *
  * Owns the per-document loading state, so callers remount it (via a
@@ -145,49 +218,35 @@ function ToolbarButton({
  * mounted while the Data tab is open, so switching back does not
  * reload the page.
  *
- * Device presets render the page at the true device width so its
- * media queries fire, then scale it down to fit the pane when the
- * pane is narrower. Without the scaling, any preset wider than the
- * pane would clamp to the pane width and look identical to desktop.
+ * The frame keeps the chosen device width even when the pane is
+ * narrower, so the page's media queries fire at that width. The pane
+ * scrolls horizontally when it cannot show the whole frame, and a frame
+ * narrower than the pane is centered like a device screen.
  */
 function LivePreviewFrame({
   url,
   hidden,
   width,
+  onResize,
 }: {
   url: string;
   hidden: boolean;
-  /** Device width in pixels; undefined fills the pane. */
-  width?: number;
+  /** Frame width in CSS pixels. */
+  width: number;
+  /** Omitted when the frame cannot be resized, which drops the handles. */
+  onResize?: (width: number) => void;
 }) {
   const [isLoading, setIsLoading] = useState(true);
-  // The pane body size, tracked so device presets can scale to fit.
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const [bodySize, setBodySize] = useState<{ w: number; h: number } | null>(
-    null,
-  );
-
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (!el) return;
-    const update = () => setBodySize({ w: el.clientWidth, h: el.clientHeight });
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  // Shrink the device frame to fit the pane; never enlarge it.
-  const scale = width && bodySize ? Math.min(1, bodySize.w / width) : 1;
-  const isDevice = width !== undefined && bodySize !== null;
 
   return (
     <div
-      ref={bodyRef}
       className={
         hidden
           ? "hidden"
-          : "relative min-h-0 flex-1 overflow-hidden bg-gray-100"
+          : // The preview surface needs a border of its own against the
+            // draft rail. The frame has one on each edge, but a frame
+            // wider than the pane scrolls them out of sight.
+            "relative min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden border-r border-gray-200 bg-gray-100"
       }
     >
       {isLoading && (
@@ -195,50 +254,40 @@ function LivePreviewFrame({
           <Loader2 size={24} className="animate-spin text-gray-400" />
         </div>
       )}
-      {/* Device presets center the framed page like a device screen;
-          desktop stretches it edge to edge. The wrapper takes the
-          scaled (visual) size while the iframe keeps the real device
-          width, since transforms do not affect layout. The dynamic
-          numbers travel as CSS custom properties consumed by arbitrary
-          value utilities: the app's scoped reset reverts inline styles
-          on descendants with !important, so plain style attributes
-          would be discarded inside the CMS, while custom properties
-          are exempt from all:revert and utilities out-cascade it. */}
-      <div
-        className={
-          isDevice
-            ? "mx-auto h-full w-[var(--frame-w)] overflow-hidden border-x border-gray-300"
-            : "h-full"
-        }
-        style={
-          isDevice
-            ? ({ "--frame-w": `${width * scale}px` } as CSSProperties)
-            : undefined
-        }
-      >
-        {/* The document is AI-authored content rendered by the backend:
-            keep the session cookie for the authenticated request but do
-            not let the document run scripts. */}
-        <iframe
-          src={url}
-          title="Live preview"
-          sandbox="allow-same-origin"
-          className={
-            isDevice
-              ? "h-[var(--device-h)] w-[var(--device-w)] origin-top-left scale-[var(--device-scale)] border-0 bg-white"
-              : "h-full w-full border-0 bg-white"
-          }
-          style={
-            isDevice
-              ? ({
-                  "--device-w": `${width}px`,
-                  "--device-h": `${bodySize.h / scale}px`,
-                  "--device-scale": String(scale),
-                } as CSSProperties)
-              : undefined
-          }
-          onLoad={() => setIsLoading(false)}
-        />
+      {/* The frame can be wider or narrower than the pane. w-max sizes
+          the row to the frame, so a wider one scrolls, and min-w-full
+          stretches the row back to the pane width, so justify-center has
+          room to center a narrower one. */}
+      <div className="flex h-full w-max min-w-full justify-center">
+        {/* The app's scoped reset reverts inline styles on descendants
+            with !important, so a width set in the style attribute would
+            be dropped inside the CMS. Custom properties survive
+            all:revert, and the utility that reads this one out-cascades
+            the reset. */}
+        <div
+          className="relative h-full border-x border-gray-300"
+          style={{ "--frame-w": `${width}px` } as CSSProperties}
+        >
+          {/* The document is AI-authored content rendered by the backend:
+              keep the session cookie for the authenticated request but do
+              not let the document run scripts. */}
+          <iframe
+            src={url}
+            title="Live preview"
+            sandbox="allow-same-origin"
+            // Box-sizing is border-box here, so the same width on the
+            // bordered wrapper would lay the page out at 373px instead
+            // of 375px. It goes on the iframe for that reason.
+            className="h-full w-[var(--frame-w)] border-0 bg-white"
+            onLoad={() => setIsLoading(false)}
+          />
+          {onResize && (
+            <>
+              <FrameHandle side="left" width={width} onResize={onResize} />
+              <FrameHandle side="right" width={width} onResize={onResize} />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -270,12 +319,32 @@ export function DraftPreview({
     hasLivePreview ? defaultTab : "data",
   );
   const { viewport, setViewport } = usePreviewPreferences();
+  // Width of the device frame. The edge handles move it, but it lives
+  // in local state, so a reload comes back at the preset for the
+  // remembered viewport.
+  const [frameWidth, setFrameWidth] = useState(VIEWPORT_WIDTHS[viewport]);
   // Fullscreen turns the whole pane (header included) into a page
   // overlay, so the tabs, toolbar and save action stay available.
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Bumped by the reload button to remount the frame at the original
   // preview URL, undoing any navigation from links clicked inside it.
   const [reloadCount, setReloadCount] = useState(0);
+
+  /** Selects a viewport preset and resets the frame to its width. */
+  const selectViewport = (next: PreviewViewport) => {
+    setViewport(next);
+    setFrameWidth(VIEWPORT_WIDTHS[next]);
+  };
+
+  /**
+   * Applies a dragged width.
+   *
+   * The preset is only where a frame starts, not a floor it keeps. A
+   * tablet frame can be squeezed below 768px as well as widened.
+   */
+  const resizeFrame = (next: number) => {
+    setFrameWidth(Math.min(MAX_FRAME_WIDTH, Math.max(MIN_FRAME_WIDTH, next)));
+  };
 
   return (
     <div
@@ -321,19 +390,19 @@ export function DraftPreview({
                 icon={<Smartphone size={14} />}
                 label="Mobile (375px)"
                 active={viewport === "mobile"}
-                onClick={() => setViewport("mobile")}
+                onClick={() => selectViewport("mobile")}
               />
               <ToolbarButton
                 icon={<Tablet size={14} />}
                 label="Tablet (768px)"
                 active={viewport === "tablet"}
-                onClick={() => setViewport("tablet")}
+                onClick={() => selectViewport("tablet")}
               />
               <ToolbarButton
                 icon={<Monitor size={14} />}
                 label="Desktop (1440px)"
                 active={viewport === "desktop"}
-                onClick={() => setViewport("desktop")}
+                onClick={() => selectViewport("desktop")}
               />
               <ToolbarButton
                 icon={<RefreshCw size={14} />}
@@ -391,7 +460,11 @@ export function DraftPreview({
           key={`${reloadCount}:${previewUrl}`}
           url={previewUrl}
           hidden={activeTab !== "live"}
-          width={VIEWPORT_WIDTHS[viewport]}
+          width={frameWidth}
+          // Desktop is the width the draft is published at and editors
+          // read it as a fixed reference, so only the narrow presets
+          // carry edge handles.
+          onResize={viewport === "desktop" ? undefined : resizeFrame}
         />
       )}
 

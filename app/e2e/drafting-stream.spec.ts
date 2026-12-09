@@ -434,7 +434,7 @@ test("prepared messages survive reply completion", async ({ page }) => {
   await expect(input).toHaveValue("Follow-up request");
 });
 
-test("desktop preview uses desktop media queries and the workspace adapts", async ({
+test("preview keeps its device width while the splitter and frame edges resize", async ({
   page,
 }) => {
   await mockApiRoutes(page);
@@ -468,20 +468,33 @@ test("desktop preview uses desktop media queries and the workspace adapts", asyn
   expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
     1440,
   );
-  const slider = page.getByRole("slider", { name: "Preview width" });
-  await expect(slider).toBeVisible();
   const preview = page.locator('iframe[title="Live preview"]');
-  const initial = await preview.boundingBox();
-  await slider.focus();
-  await slider.press("ArrowLeft");
-  await expect(slider).toHaveValue("59");
+  // The pane takes a 60% share, so it is well under 1440px, and the
+  // frame still lays out at 1440px. The overflow scrolls inside the
+  // pane, so the page itself never grows wider than the viewport.
+  expect((await preview.boundingBox())?.width).toBeCloseTo(1440, 0);
+  expect(
+    await page.locator("body").evaluate((body) => body.scrollWidth),
+  ).toBeLessThanOrEqual(1440);
+
+  // The splitter moves the boundary between the chat and the pane.
+  const splitter = page.getByRole("separator", { name: "Preview width" });
+  await expect(splitter).toHaveAttribute("aria-valuenow", "60");
+  const boundary = (await splitter.boundingBox())?.x ?? 0;
+  await splitter.press("ArrowLeft");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "61");
   await expect
-    .poll(async () => (await preview.boundingBox())?.width)
-    .toBeLessThan(initial!.width);
+    .poll(async () => (await splitter.boundingBox())?.x)
+    .toBeLessThan(boundary);
   // Resizing the pane never changes the selected device's media queries.
   expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
     1440,
   );
+  // Desktop is already a desktop width, so it gets no edge handles.
+  await expect(
+    page.getByRole("separator", { name: /Preview frame/ }),
+  ).toHaveCount(0);
+
   await page.getByRole("button", { name: "Tablet (768px)" }).click();
   expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
     768,
@@ -490,9 +503,27 @@ test("desktop preview uses desktop media queries and the workspace adapts", asyn
   expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
     375,
   );
-  // Both independent choices survive a full page reload.
+
+  // An edge handle moves the frame width in 20px steps, in both
+  // directions. The preset is a starting width, not a bound, so the
+  // frame can go below 375px.
+  const rightEdge = page.getByRole("separator", {
+    name: "Preview frame right edge",
+  });
+  await rightEdge.press("ArrowRight");
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    395,
+  );
+  await rightEdge.press("ArrowLeft");
+  await rightEdge.press("ArrowLeft");
+  expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
+    355,
+  );
+
+  // The pane share and the chosen device survive a reload, and the frame
+  // comes back at the preset width.
   await page.reload();
-  await expect(slider).toHaveValue("59");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "61");
   await expect(
     page.getByRole("button", { name: "Mobile (375px)" }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -500,11 +531,18 @@ test("desktop preview uses desktop media queries and the workspace adapts", asyn
   expect(await frame.locator("html").evaluate(() => window.innerWidth)).toBe(
     375,
   );
+
   await page.setViewportSize({ width: 600, height: 900 });
-  await expect(slider).toBeHidden();
+  await expect(splitter).toBeHidden();
   const chat = await page.getByRole("textbox").boundingBox();
   const stackedPreview = await preview.boundingBox();
-  expect(stackedPreview!.y).toBeGreaterThan(chat!.y);
+  expect(stackedPreview?.y).toBeGreaterThan(chat?.y ?? 0);
+  expect(
+    await page.locator("body").evaluate((body) => body.scrollWidth),
+  ).toBeLessThanOrEqual(600);
+  // A frame wider than the stacked pane scrolls inside the pane, so the
+  // page stays at the 600px viewport width.
+  await page.getByRole("button", { name: "Desktop (1440px)" }).click();
   expect(
     await page.locator("body").evaluate((body) => body.scrollWidth),
   ).toBeLessThanOrEqual(600);
