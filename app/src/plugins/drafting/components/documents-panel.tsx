@@ -8,7 +8,10 @@ import {
   MAX_FILES_PER_SELECTION,
 } from "../hooks/use-drafting-documents";
 import { ConfirmRemovalDialog } from "./confirm-removal-dialog";
-import { DocumentStatusBadge } from "./document-status-badge";
+import {
+  DocumentStatusBadge,
+  DocumentUploadBadge,
+} from "./document-status-badge";
 
 export interface DocumentsPanelProps {
   /** Documents attached to ground the next draft. */
@@ -153,20 +156,15 @@ export function DocumentsPanel({
             {uploads.map((upload) => (
               <div
                 key={upload.id}
-                className={`flex items-start justify-between gap-3 rounded-md border px-3 py-2 ${upload.status === "error" ? "border-red-200 bg-red-50" : "border-blue-100 bg-blue-50"}`}
+                className={`flex items-stretch justify-between gap-3 rounded-md border px-3 py-2 ${upload.status === "error" ? "border-red-200 bg-red-50" : "border-blue-100 bg-blue-50"}`}
               >
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <p className="truncate text-xs font-medium text-gray-900">
                     {upload.title}
                   </p>
                   <p className="text-xs text-gray-500">
                     {formatFileSize(upload.size)}
                   </p>
-                  {upload.status === "uploading" && (
-                    <output className="block text-xs text-blue-700">
-                      Uploading and saving…
-                    </output>
-                  )}
                   {upload.status === "uploading" ? (
                     // Indeterminate bar: fetch exposes no upload progress.
                     <div
@@ -182,11 +180,20 @@ export function DocumentsPanel({
                       Could not save: {upload.error}
                     </p>
                   )}
+                  {/* mt-auto keeps the badge at the bottom, so an upload
+                      slot and a document tile line their badges up.
+                      Wrapping it in an output element means screen readers
+                      announce the phase. */}
+                  {upload.status === "uploading" && (
+                    <output className="mt-auto flex items-center gap-2 pt-2">
+                      <DocumentUploadBadge phase="uploading" />
+                    </output>
+                  )}
                 </div>
                 {upload.status === "error" && (
                   <button
                     type="button"
-                    className="cursor-pointer rounded-md p-1 text-gray-400 hover:bg-white hover:text-gray-600"
+                    className="shrink-0 cursor-pointer self-start rounded-md p-1 text-gray-400 hover:bg-white hover:text-gray-600"
                     aria-label={`Dismiss ${upload.title}`}
                     onClick={() => onDismissUpload(upload.id)}
                   >
@@ -209,13 +216,11 @@ export function DocumentsPanel({
                     {document.meta.type.toUpperCase()} -{" "}
                     {formatFileSize(document.meta.size)}
                   </p>
-                  {document.status === "done" && (
-                    <output className="block text-xs font-medium text-green-700">
-                      Saved to this session
-                    </output>
-                  )}
-                  {/* Extraction progress; a failed document offers a retry. */}
-                  <div className="mt-auto flex items-center gap-2 pt-2">
+                  {/* A document is only listed once the server has the
+                      file, so the transfer badge is always "uploaded"
+                      here, whatever the extraction does next. */}
+                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
+                    <DocumentUploadBadge phase="uploaded" />
                     <DocumentStatusBadge status={document.status} />
                     {document.status === "error" && (
                       <button

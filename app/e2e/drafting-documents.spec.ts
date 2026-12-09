@@ -134,15 +134,21 @@ test.describe("Context document status", () => {
       .locator("../..");
     const badge = failedCard.locator('[data-testid="document-status"]');
     await expect(badge).toHaveText("Failed");
-    await expect(failedCard.getByText("Saved to this session")).toHaveCount(0);
-    await expect(page.getByText("Saved to this session")).toHaveCount(1);
+    // Both files are stored, so both cards read "Uploaded". Only the
+    // status badge reports the extraction failure.
+    await expect(failedCard.getByTestId("document-upload")).toHaveText(
+      "Uploaded",
+    );
+    await expect(page.getByTestId("document-upload")).toHaveCount(2);
 
     await page.getByRole("button", { name: "Retry Briefing.pdf" }).click();
 
     await expect.poll(() => state.extractCalls.length).toBe(1);
     expect(state.extractCalls[0]).toContain('"documentId":"doc-1"');
     await expect(badge).toHaveText("Extracting");
-    await expect(failedCard.getByText("Saved to this session")).toHaveCount(0);
+    await expect(failedCard.getByTestId("document-upload")).toHaveText(
+      "Uploaded",
+    );
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(documentsButton).not.toContainText("failed");
     state.status = "done";
@@ -151,7 +157,6 @@ test.describe("Context document status", () => {
     });
     await documentsButton.click();
     await expect(badge).toHaveText("Ready", { timeout: 10000 });
-    await expect(failedCard.getByText("Saved to this session")).toBeVisible();
   });
 
   test("polling flags a processing failure before the documents modal is opened", async ({
@@ -172,7 +177,7 @@ test.describe("Context document status", () => {
     ).toBeVisible();
     await documentsButton.click();
     await expect(page.getByTestId("document-status")).toHaveText("Failed");
-    await expect(page.getByText("Saved to this session")).toHaveCount(0);
+    await expect(page.getByTestId("document-upload")).toHaveText("Uploaded");
   });
 });
 
@@ -222,11 +227,13 @@ test("uploads report saving, success and failure without clearing existing work"
     mimeType: "text/plain",
     buffer: Buffer.from("brief"),
   });
-  await expect(page.getByText("Uploading and saving…")).toBeVisible();
+  // Listed documents render an upload badge too, so match the slot on
+  // data-phase rather than on the test id they share.
+  await expect(page.locator('[data-phase="uploading"]')).toBeVisible();
   await expect(page.getByText("Briefing.pdf")).toBeVisible();
   release();
   const savedCard = page.getByText("Saved.txt", { exact: true }).locator("..");
-  await expect(savedCard.getByText("Saved to this session")).toBeVisible();
+  await expect(savedCard.getByTestId("document-upload")).toHaveText("Uploaded");
   failUpload = true;
   await files.setInputFiles({
     name: "Failed.txt",

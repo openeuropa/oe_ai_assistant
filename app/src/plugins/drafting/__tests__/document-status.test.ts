@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   countUnsettled,
   describeDocumentStatus,
+  describeDocumentUpload,
   isDocumentSettled,
 } from "../document-status";
 
@@ -23,6 +24,21 @@ describe("describeDocumentStatus", () => {
     expect(describeDocumentStatus("done").tone).toBe("success");
     expect(describeDocumentStatus("error").tone).toBe("danger");
     expect(describeDocumentStatus("extracting").tone).toBe("progress");
+  });
+});
+
+describe("describeDocumentUpload", () => {
+  it("describes the transfer apart from the processing", () => {
+    expect(describeDocumentUpload("uploading")).toEqual({
+      label: "Uploading",
+      tone: "progress",
+      busy: true,
+    });
+    expect(describeDocumentUpload("uploaded")).toEqual({
+      label: "Uploaded",
+      tone: "success",
+      busy: false,
+    });
   });
 });
 
