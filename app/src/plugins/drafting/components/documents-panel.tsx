@@ -40,10 +40,11 @@ export interface DocumentsPanelProps {
 }
 
 /**
- * Lists the accepted extensions for the upload hint, e.g. "PDF or TXT files, ".
+ * Lists the accepted extensions for the pane description, e.g. "PDF or TXT
+ * files, ".
  *
- * Returns an empty string when the backend sent no list, so the hint only
- * mentions the file count.
+ * Returns an empty string when the backend sent no list, so the description
+ * only mentions the file count.
  */
 function formatExtensions(extensions: string[]): string {
   if (extensions.length === 0) {
@@ -85,28 +86,25 @@ export function DocumentsPanel({
     <Pane
       icon={<FileText size={18} />}
       title="Context documents"
-      description="Attach documents that should guide the next draft. They are private, never published, and only feed the context when generating the draft."
+      description={`Attach documents that should guide the next draft. ${formatExtensions(extensions)}up to ${MAX_FILES_PER_SELECTION} files at a time.`}
       onCancel={onClose}
       cancelLabel="Close"
       isSaving={isSaving}
     >
       <div className="space-y-4 text-sm text-gray-700">
-        {/* Upload control. */}
-        <button
-          type="button"
-          className="block w-full cursor-pointer rounded-lg border-2 border-blue-600 bg-blue-50 p-4 text-center text-blue-700 shadow-sm hover:border-blue-800 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={isSaving || isLoading}
-        >
-          <Upload size={18} className="mx-auto mb-2 text-blue-600" />
-          <p className="text-xs font-medium text-gray-700">
+        {/* Upload control. The accepted formats and the selection limit
+            are in the pane description, so the control stays compact. */}
+        <div className="text-center">
+          <button
+            type="button"
+            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-3 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isSaving || isLoading}
+          >
+            <Upload size={15} />
             Choose files to upload
-          </p>
-          <p className="mt-1 text-xs text-gray-500">
-            Documents save automatically. {formatExtensions(extensions)}up to{" "}
-            {MAX_FILES_PER_SELECTION} files at a time
-          </p>
-        </button>
+          </button>
+        </div>
         <input
           ref={fileInputRef}
           type="file"
