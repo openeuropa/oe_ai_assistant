@@ -389,9 +389,11 @@ test("authors can prepare a message while a reply is pending and stop it", async
   const stop = page.getByRole("button", { name: "Stop response" });
   await expect(stop).toBeVisible();
   await input.fill("My next instruction");
+  // The stop control stands in the send control's place while the reply
+  // streams, so there is nothing to send with.
   await expect(
     page.getByRole("button", { name: "Send message", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await input.press("Enter");
   await expect(input).toHaveValue("My next instruction\n");
   await stop.click();

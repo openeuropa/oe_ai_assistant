@@ -484,21 +484,25 @@ function Composer({
             defaultActiveTabId={defaultActiveTabId}
             disabled={isLocked}
           />
-          {isRunning && !isExecutingTool && (
+          {/* One action slot: a reply in flight turns the send control
+              into the stop control. A tool call cannot be interrupted,
+              so that case keeps send, disabled. */}
+          {isRunning && !isExecutingTool ? (
             <ComposerPrimitive.Cancel
               aria-label="Stop response"
-              className="flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-gray-300 px-2 text-xs hover:bg-gray-100"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700"
             >
-              <Square size={14} /> Stop
+              <Square size={14} fill="currentColor" />
             </ComposerPrimitive.Cancel>
+          ) : (
+            <ComposerPrimitive.Send
+              aria-label="Send message"
+              disabled={isLocked || isRunning}
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <SendHorizontal size={16} />
+            </ComposerPrimitive.Send>
           )}
-          <ComposerPrimitive.Send
-            aria-label="Send message"
-            disabled={isLocked || isRunning}
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <SendHorizontal size={16} />
-          </ComposerPrimitive.Send>
         </div>
       </div>
     </ComposerPrimitive.Root>
