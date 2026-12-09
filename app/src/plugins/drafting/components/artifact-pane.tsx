@@ -11,7 +11,6 @@
  * starts from the expanded default.
  */
 
-import { GripVertical } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -26,6 +25,7 @@ import {
   usePreviewPreferences,
 } from "../preview-preferences";
 import { setDraftingState, useDraftingSlice } from "../store";
+import { ResizeDots } from "./resize-dots";
 
 /** Share of the workspace one arrow key press moves the splitter by. */
 const WIDTH_STEP = 1;
@@ -124,7 +124,7 @@ export function ArtifactPane({ canCollapse, children }: ArtifactPaneProps) {
       className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden ${
         isArtifactCollapsed
           ? "hidden"
-          : "min-h-80 flex-1 border-t border-gray-200 bg-white @min-[900px]/workspace:min-h-0 @min-[900px]/workspace:w-[var(--artifact-width)] @min-[900px]/workspace:max-w-[calc(100%-320px)] @min-[900px]/workspace:flex-none @min-[900px]/workspace:border-t-0 @min-[900px]/workspace:border-l"
+          : "min-h-80 flex-1 border-t border-gray-200 bg-white @min-[900px]/workspace:min-h-0 @min-[900px]/workspace:w-[var(--artifact-width)] @min-[900px]/workspace:max-w-[calc(100%-320px)] @min-[900px]/workspace:flex-none @min-[900px]/workspace:border-t-0 @min-[900px]/workspace:pl-[13px]"
       }`}
     >
       {/* Splitter on the pane's left border. Below 900px the two panes
@@ -143,16 +143,13 @@ export function ArtifactPane({ canCollapse, children }: ArtifactPaneProps) {
         onPointerMove={onSplitterPointerMove}
         onPointerUp={onSplitterPointerUp}
         onKeyDown={onSplitterKeyDown}
-        className="group absolute inset-y-0 left-0 z-20 hidden w-4 cursor-col-resize touch-none items-center justify-center hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none @min-[900px]/workspace:flex"
+        className="group absolute inset-y-0 left-0 z-20 hidden w-[13px] cursor-col-resize touch-none items-end justify-center border-x border-gray-200 bg-white pb-10 hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none @min-[900px]/workspace:flex"
       >
         {/* The grip is always drawn, so the editor can see there is
-            something to drag before hovering over the boundary. */}
-        <span
-          aria-hidden="true"
-          className="flex h-8 w-4 items-center justify-center rounded-full border border-gray-300 bg-white text-gray-400 shadow-sm group-hover:border-blue-300 group-hover:text-blue-600"
-        >
-          <GripVertical size={12} />
-        </span>
+            something to drag before hovering over the boundary. The
+            preview frame carries its own handle at mid-height, so this
+            one sits near the bottom and the two never overlap. */}
+        <ResizeDots />
       </div>
       {children}
     </div>

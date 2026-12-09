@@ -16,7 +16,6 @@ import {
   CircleCheck,
   CircleDashed,
   Eye,
-  GripVertical,
   Loader2,
   Maximize2,
   Minimize2,
@@ -38,6 +37,7 @@ import {
 import { buildPreviewUrl } from "../preview-url";
 import type { DraftingPluginConfig } from "../types";
 import { ContentTableBody } from "./content-table";
+import { ResizeDots } from "./resize-dots";
 
 /** The two views the pane can show. */
 type PreviewTab = "live" | "data";
@@ -193,18 +193,13 @@ function FrameHandle({
         }
         event.preventDefault();
       }}
-      className={`group absolute inset-y-0 z-20 flex w-4 cursor-col-resize touch-none items-center justify-center hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none ${
+      className={`group absolute inset-y-0 z-20 flex w-[13px] cursor-col-resize touch-none items-center justify-center border-x border-gray-200 bg-white hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none ${
         side === "right" ? "right-0" : "left-0"
       }`}
     >
       {/* The same grip as the splitter on the pane's left edge, so the
           two resize controls look alike. */}
-      <span
-        aria-hidden="true"
-        className="flex h-8 w-4 items-center justify-center rounded-full border border-gray-300 bg-white text-gray-400 shadow-sm group-hover:border-blue-300 group-hover:text-blue-600"
-      >
-        <GripVertical size={12} />
-      </span>
+      <ResizeDots />
     </div>
   );
 }
@@ -264,8 +259,13 @@ function LivePreviewFrame({
             be dropped inside the CMS. Custom properties survive
             all:revert, and the utility that reads this one out-cascades
             the reset. */}
+        {/* With handles, the side padding is the gutter they stand in,
+            so the page is never under them. Without them, a border draws
+            the device edges the handles would otherwise. */}
         <div
-          className="relative h-full border-x border-gray-300"
+          className={`relative h-full ${
+            onResize ? "px-[13px]" : "border-x border-gray-300"
+          }`}
           style={{ "--frame-w": `${width}px` } as CSSProperties}
         >
           {/* The document is AI-authored content rendered by the backend:
