@@ -70,7 +70,7 @@ export const Running: Story = {
         status={{ type: "running" }}
       />
       <DraftCard
-        version={2}
+        version="2.0"
         context={context}
         groups={groups("drafted", "drafting", "pending")}
         status="running"
@@ -92,7 +92,7 @@ export const Drafted: Story = {
         status={{ type: "complete" }}
       />
       <DraftCard
-        version={2}
+        version="2.0"
         context={context}
         groups={groups("drafted", "drafted", "drafted")}
         status="drafted"
@@ -117,7 +117,7 @@ export const Failed: Story = {
         status={{ type: "incomplete" }}
       />
       <DraftCard
-        version={2}
+        version="2.0"
         context={context}
         groups={groups(
           "drafted",

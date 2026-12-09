@@ -8,7 +8,10 @@ import {
   MAX_FILES_PER_SELECTION,
 } from "../hooks/use-drafting-documents";
 import { ConfirmRemovalDialog } from "./confirm-removal-dialog";
-import { DocumentStatusBadge } from "./document-status-badge";
+import {
+  DocumentStatusBadge,
+  DocumentUploadBadge,
+} from "./document-status-badge";
 
 export interface DocumentsPanelProps {
   /** Documents attached to ground the next draft. */
@@ -37,10 +40,11 @@ export interface DocumentsPanelProps {
 }
 
 /**
- * Lists the accepted extensions for the upload hint, e.g. "PDF or TXT files, ".
+ * Lists the accepted extensions for the pane description, e.g. "PDF or TXT
+ * files, ".
  *
- * Returns an empty string when the backend sent no list, so the hint only
- * mentions the file count.
+ * Returns an empty string when the backend sent no list, so the description
+ * only mentions the file count.
  */
 function formatExtensions(extensions: string[]): string {
   if (extensions.length === 0) {
@@ -82,28 +86,25 @@ export function DocumentsPanel({
     <Pane
       icon={<FileText size={18} />}
       title="Context documents"
-      description="Attach documents that should guide the next draft. They are private, never published, and only feed the context when generating the draft."
+      description={`Attach documents that should guide the next draft. ${formatExtensions(extensions)}up to ${MAX_FILES_PER_SELECTION} files at a time.`}
       onCancel={onClose}
       cancelLabel="Close"
       isSaving={isSaving}
     >
       <div className="space-y-4 text-sm text-gray-700">
-        {/* Upload control. */}
-        <button
-          type="button"
-          className="block w-full cursor-pointer rounded-lg border border-dashed border-gray-300 bg-white p-4 text-center hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={isSaving || isLoading}
-        >
-          <Upload size={18} className="mx-auto mb-2 text-gray-400" />
-          <p className="text-xs font-medium text-gray-700">
-            Drop files here or browse your computer
-          </p>
-          <p className="mt-1 text-xs text-gray-500">
-            {formatExtensions(extensions)}up to {MAX_FILES_PER_SELECTION} files
-            at a time
-          </p>
-        </button>
+        {/* Upload control. The accepted formats and the selection limit
+            are in the pane description, so the control stays compact. */}
+        <div className="text-center">
+          <button
+            type="button"
+            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-3 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isSaving || isLoading}
+          >
+            <Upload size={15} />
+            Choose files to upload
+          </button>
+        </div>
         <input
           ref={fileInputRef}
           type="file"
@@ -153,9 +154,9 @@ export function DocumentsPanel({
             {uploads.map((upload) => (
               <div
                 key={upload.id}
-                className="flex items-start justify-between gap-3 rounded-md border border-blue-100 bg-blue-50 px-3 py-2"
+                className={`flex items-stretch justify-between gap-3 rounded-md border px-3 py-2 ${upload.status === "error" ? "border-red-200 bg-red-50" : "border-blue-100 bg-blue-50"}`}
               >
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <p className="truncate text-xs font-medium text-gray-900">
                     {upload.title}
                   </p>
@@ -167,18 +168,30 @@ export function DocumentsPanel({
                     <div
                       role="progressbar"
                       aria-label={`Uploading ${upload.title}`}
+                      aria-valuetext="Uploading and saving document"
                       className="h-1 w-full overflow-hidden rounded-full bg-blue-100"
                     >
                       <div className="h-full w-1/3 animate-upload-progress rounded-full bg-blue-500" />
                     </div>
                   ) : (
-                    <p className="text-xs text-red-700">{upload.error}</p>
+                    <p role="alert" className="text-xs text-red-700">
+                      Could not save: {upload.error}
+                    </p>
+                  )}
+                  {/* mt-auto keeps the badge at the bottom, so an upload
+                      slot and a document tile line their badges up.
+                      Wrapping it in an output element means screen readers
+                      announce the phase. */}
+                  {upload.status === "uploading" && (
+                    <output className="mt-auto flex items-center gap-2 pt-2">
+                      <DocumentUploadBadge phase="uploading" />
+                    </output>
                   )}
                 </div>
                 {upload.status === "error" && (
                   <button
                     type="button"
-                    className="cursor-pointer rounded-md p-1 text-gray-400 hover:bg-white hover:text-gray-600"
+                    className="shrink-0 cursor-pointer self-start rounded-md p-1 text-gray-400 hover:bg-white hover:text-gray-600"
                     aria-label={`Dismiss ${upload.title}`}
                     onClick={() => onDismissUpload(upload.id)}
                   >
@@ -191,9 +204,9 @@ export function DocumentsPanel({
             {selected.map((document) => (
               <div
                 key={document.id}
-                className="flex items-start justify-between gap-3 rounded-md border border-blue-100 bg-blue-50 px-3 py-2"
+                className={`flex items-stretch justify-between gap-3 rounded-md border px-3 py-2 ${document.status === "error" ? "border-red-200 bg-red-50" : "border-blue-100 bg-blue-50"}`}
               >
-                <div className="min-w-0 space-y-1">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <p className="truncate text-xs font-medium text-gray-900">
                     {document.title}
                   </p>
@@ -201,8 +214,11 @@ export function DocumentsPanel({
                     {document.meta.type.toUpperCase()} -{" "}
                     {formatFileSize(document.meta.size)}
                   </p>
-                  {/* Extraction progress; a failed document offers a retry. */}
-                  <div className="flex items-center gap-2">
+                  {/* A document is only listed once the server has the
+                      file, so the transfer badge is always "uploaded"
+                      here, whatever the extraction does next. */}
+                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
+                    <DocumentUploadBadge phase="uploaded" />
                     <DocumentStatusBadge status={document.status} />
                     {document.status === "error" && (
                       <button
@@ -220,7 +236,7 @@ export function DocumentsPanel({
                 </div>
                 <button
                   type="button"
-                  className="cursor-pointer rounded-md p-1 text-gray-400 hover:bg-white hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="shrink-0 cursor-pointer self-start rounded-md p-1 text-gray-400 hover:bg-white hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={`Remove ${document.title}`}
                   onClick={() => setPendingRemoval(document)}
                   disabled={isSaving}
