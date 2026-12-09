@@ -179,6 +179,28 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
+   * Tests that a draft evaluation with a remark of only spaces is refused.
+   */
+  public function testEvaluationWithBlankRemarkIsRefused(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+    $save = $this->createSaveResult($session, '1.0');
+
+    // The request schema accepts this body, because minLength counts the
+    // spaces. The server removes the spaces, and the evaluation then has
+    // no value.
+    $result = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $save->uuid(),
+      'type' => 'draft',
+      'remark' => '   ',
+    ]);
+    $this->assertSame(400, $result['status'], 'Body: ' . $result['body']);
+    $this->assertEmpty($this->feedbackOf($session), 'No evaluation is stored.');
+  }
+
+  /**
    * The request schema refuses a mixed body and one with no feedback in it.
    */
   public function testSchemaRefusesMixedBodies(): void {

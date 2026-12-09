@@ -49,6 +49,9 @@ use Drupal\user\EntityOwnerTrait;
   admin_permission: 'administer ai editorial sessions',
   bundle_entity_type: 'ai_editorial_feedback_type',
   field_ui_base_route: 'entity.ai_editorial_feedback_type.edit_form',
+  constraints: [
+    'DraftEvaluationNotEmpty' => [],
+  ],
 )]
 class AiEditorialFeedback extends ContentEntityBase implements AiEditorialFeedbackInterface {
 
