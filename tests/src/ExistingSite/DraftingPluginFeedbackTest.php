@@ -229,24 +229,48 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     ]);
     $this->assertSame(400, $empty['status']);
 
+    // Use a saved draft, because a reply refuses all draft evaluations.
+    // The plugin also refuses an empty evaluation with status 400.
+    // The code "bad_request" shows that the schema refused it.
+    $save = $this->createSaveResult($session, '1.0');
+
     // The draft branch requires a quality, an issue or a remark.
     $nothing = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $save->uuid(),
       'type' => 'draft',
     ]);
     $this->assertSame(400, $nothing['status']);
+    $this->assertSame('bad_request', json_decode($nothing['body'], TRUE)['code']);
 
-    // The "at least one of quality, issues and remark" rule looks at the
-    // keys of the body, so an empty remark satisfies it. The minLength of
-    // the remark refuses this body.
+    // An empty remark passes the rule above. The minLength rule refuses it.
     $noText = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $reply->uuid(),
+      'messageId' => $save->uuid(),
       'type' => 'draft',
       'remark' => '',
     ]);
     $this->assertSame(400, $noText['status'], 'An evaluation of an empty remark alone is refused.');
+    $this->assertSame('bad_request', json_decode($noText['body'], TRUE)['code']);
+
+    $tooLongEvaluation = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $save->uuid(),
+      'type' => 'draft',
+      'remark' => str_repeat('a', 501),
+    ]);
+    $this->assertSame(400, $tooLongEvaluation['status'], 'An evaluation with a remark of 501 characters is refused.');
+    $this->assertSame('bad_request', json_decode($tooLongEvaluation['body'], TRUE)['code']);
+
+    $this->assertEmpty($this->feedbackOf($session), 'No evaluation is stored.');
+
+    $atLimitEvaluation = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $save->uuid(),
+      'type' => 'draft',
+      'remark' => str_repeat('a', 500),
+    ]);
+    $this->assertSame(200, $atLimitEvaluation['status'], 'An evaluation with a remark of 500 characters is stored.');
 
     // The remark field itself has no length limit, so the maxLength of
     // the request contract is the only cap. These two bodies pin it at
