@@ -107,6 +107,7 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     // could pass. Each of the 5 rounds rates a new reply with 6 requests
     // at once, and alternates up and down like an editor clicking fast.
     $report = [];
+    $statuses = [];
     $counts = [];
     $replies = [];
     foreach (range(1, 5) as $round) {
@@ -126,17 +127,18 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
         ]);
       }
 
-      // Keep the status codes for the failure message, so a failing round
-      // shows what each of its 6 requests returned.
-      $statuses = array_map(
+      $statuses[$round] = array_map(
         static fn (array $r): int => $r['value']->getStatusCode(),
         Utils::settle($promises)->wait(),
       );
 
       $counts[$round] = count($this->feedbackOn($session, $reply, (int) $user->id()));
-      $report[] = sprintf('round %d: statuses %s, stored %d', $round, implode(',', $statuses), $counts[$round]);
+      $report[] = sprintf('round %d: statuses %s, stored %d', $round, implode(',', $statuses[$round]), $counts[$round]);
     }
 
+    // If the retry does not work, some saves can return status 500.
+    // Verify that all the saves return 200.
+    $this->assertSame(array_fill(1, 5, array_fill(0, 6, 200)), $statuses, 'Each save must answer 200. ' . implode('; ', $report));
     $this->assertSame(array_fill(1, 5, 1), $counts, 'One user must hold one feedback per reply. ' . implode('; ', $report));
 
     $items = array_values(array_filter($this->getMessages($session), static fn (array $m): bool => $m['id'] === $replies[0]->uuid()));
