@@ -143,12 +143,10 @@ export function ArtifactPane({ canCollapse, children }: ArtifactPaneProps) {
         onPointerMove={onSplitterPointerMove}
         onPointerUp={onSplitterPointerUp}
         onKeyDown={onSplitterKeyDown}
-        className="group absolute inset-y-0 left-0 z-20 hidden w-[13px] cursor-col-resize touch-none items-end justify-center border-x border-gray-200 bg-white pb-10 hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none @min-[900px]/workspace:flex"
+        className="group absolute inset-y-0 left-0 z-20 hidden w-[13px] cursor-col-resize touch-none items-center justify-center border-x border-gray-200 bg-white hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none @min-[900px]/workspace:flex"
       >
         {/* The grip is always drawn, so the editor can see there is
-            something to drag before hovering over the boundary. The
-            preview frame carries its own handle at mid-height, so this
-            one sits near the bottom and the two never overlap. */}
+            something to drag before hovering over the boundary. */}
         <ResizeDots />
       </div>
       {children}
