@@ -260,3 +260,69 @@ preview:
           application/json:
             schema:
               $ref: "../../openapi.yaml#/components/schemas/ApiError"
+
+saveFeedback:
+  post:
+    operationId: postDraftingSaveFeedback
+    summary: Create or update the caller's feedback on one message
+    tags: [Drafting]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../../openapi.yaml#/components/schemas/DraftingSaveFeedbackRequest"
+    responses:
+      "200":
+        description: The feedback as it is now stored
+        content:
+          application/json:
+            schema:
+              $ref: "../../openapi.yaml#/components/schemas/DraftingFeedback"
+      "400":
+        description: Validation error.
+        content:
+          application/json:
+            schema:
+              $ref: "../../openapi.yaml#/components/schemas/ApiError"
+      "403":
+        $ref: "../../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        description: The message does not belong to the session.
+        content:
+          application/json:
+            schema:
+              $ref: "../../openapi.yaml#/components/schemas/ApiError"
+
+deleteFeedback:
+  post:
+    operationId: postDraftingDeleteFeedback
+    summary: Remove the caller's feedback on one message
+    tags: [Drafting]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../../openapi.yaml#/components/schemas/DraftingDeleteFeedbackRequest"
+    responses:
+      "200":
+        description: Whether a feedback was removed
+        content:
+          application/json:
+            schema:
+              $ref: "../../openapi.yaml#/components/schemas/DraftingDeleteFeedbackResponse"
+      "400":
+        description: Validation error.
+        content:
+          application/json:
+            schema:
+              $ref: "../../openapi.yaml#/components/schemas/ApiError"
+      "403":
+        $ref: "../../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        description: The message does not belong to the session.
+        content:
+          application/json:
+            schema:
+              $ref: "../../openapi.yaml#/components/schemas/ApiError"

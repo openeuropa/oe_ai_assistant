@@ -56,3 +56,11 @@ services:
   Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore: {}
   Drupal\ai_neuron\Chat\History\ContextualMessageStoreInterface: '@Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore'
   NeuronAI\Chat\History\MessageStoreInterface: '@Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore'
+
+  # The first converter that applies to a parameter wins. Core's entity
+  # converter carries no priority, so this one has to outrank it, or the
+  # feedback page opens under whatever session the path names.
+  Drupal\oe_ai_assistant\ParamConverter\FeedbackOfSessionConverter:
+    arguments: ['@paramconverter.entity']
+    tags:
+      - { name: paramconverter, priority: 10 }

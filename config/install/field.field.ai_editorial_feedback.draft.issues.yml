@@ -1,0 +1,20 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.ai_editorial_feedback.issues
+    - oe_ai_assistant.ai_editorial_feedback_type.draft
+  module:
+    - options
+id: ai_editorial_feedback.draft.issues
+field_name: issues
+entity_type: ai_editorial_feedback
+bundle: draft
+label: 'Issues encountered'
+description: 'What was wrong with the draft.'
+required: false
+translatable: false
+default_value: {  }
+default_value_callback: ''
+settings: {  }
+field_type: list_string

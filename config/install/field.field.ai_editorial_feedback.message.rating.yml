@@ -1,0 +1,20 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.ai_editorial_feedback.rating
+    - oe_ai_assistant.ai_editorial_feedback_type.message
+  module:
+    - options
+id: ai_editorial_feedback.message.rating
+field_name: rating
+entity_type: ai_editorial_feedback
+bundle: message
+label: 'Rating'
+description: 'Whether the reply was good or bad.'
+required: true
+translatable: false
+default_value: {  }
+default_value_callback: ''
+settings: {  }
+field_type: list_string

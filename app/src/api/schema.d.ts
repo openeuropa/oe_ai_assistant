@@ -218,6 +218,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plugins/drafting/save-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update the caller's feedback on one message */
+        post: operations["postDraftingSaveFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plugins/drafting/delete-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove the caller's feedback on one message */
+        post: operations["postDraftingDeleteFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugins/echo/stream": {
         parameters: {
             query?: never;
@@ -379,6 +413,8 @@ export interface components {
         GetMessagesResponse: {
             /** @description The user-visible transcript, oldest first. */
             messages: {
+                /** @description UUID of the stored row. A client addresses a message by this id, for example to give feedback on it. */
+                id?: string;
                 /** @description The message role ("user" or "assistant"). */
                 role: string;
                 /** @description The message text (user and assistant items). */
@@ -389,6 +425,8 @@ export interface components {
                 userId?: string;
                 /** @description RFC 3339 time the message was stored. */
                 at?: string;
+                /** @description The feedback on this message the caller may see: their own, or everyone's for a user who may audit the session. Plugins that collect no feedback leave the property out. */
+                feedback?: components["schemas"]["DraftingFeedback"][];
                 /** @description The tool calls of an assistant turn, in the order the model made them. */
                 toolCalls?: {
                     /** @description The id the editor's decision names. Sent only for a call that is waiting for one. */
@@ -516,6 +554,84 @@ export interface components {
         };
         DraftingExtractDocumentResponse: {
             status: components["schemas"]["DraftingDocumentStatus"];
+        };
+        /**
+         * @description The kind of feedback, which is also the bundle that stores it.
+         * @enum {string}
+         */
+        DraftingFeedbackType: "message" | "draft";
+        /**
+         * @description One thing an editor found wrong with a draft.
+         * @enum {string}
+         */
+        DraftingFeedbackIssue: "accuracy" | "terminology" | "layout" | "det_subjects" | "other";
+        /** @description One feedback, as the client reads it back. */
+        DraftingFeedback: {
+            /** @description UUID of the feedback. */
+            id: string;
+            type: components["schemas"]["DraftingFeedbackType"];
+            /** @description UUID of the message the feedback is on. */
+            messageId: string;
+            /** @description CMS user id of the author. */
+            userId: string;
+            /** @description Display name of the author. */
+            userName: string;
+            /** @description The calling user wrote it, so they may edit or delete it. */
+            own: boolean;
+            /** @enum {string} */
+            rating?: "up" | "down";
+            quality?: number;
+            issues?: components["schemas"]["DraftingFeedbackIssue"][];
+            remark?: string;
+            /** @description RFC 3339 time the feedback was first given. */
+            createdAt: string;
+            /** @description RFC 3339 time the feedback was last edited. */
+            updatedAt: string;
+        };
+        /** @description The feedback of the calling user on one message. The `type` picks the branch, and each branch carries the fields of its own kind and refuses the others. A second request on the same message updates the first. */
+        DraftingSaveFeedbackRequest: components["schemas"]["DraftingSaveFeedbackOnMessageRequest"] | components["schemas"]["DraftingSaveFeedbackOnDraftRequest"];
+        DraftingSaveFeedbackOnMessageRequest: {
+            /** @description The editorial session that holds the message. */
+            sessionId: string;
+            /** @description UUID of the stored message, as get-messages returns it. */
+            messageId: string;
+            /** @enum {string} */
+            type: "message";
+            /**
+             * @description Whether the reply was good or bad.
+             * @enum {string}
+             */
+            rating: "up" | "down";
+            /** @description What made the reply good or bad. */
+            remark?: string;
+        };
+        /** @description An evaluation of a saved draft. It must carry at least one of quality, issues and remark. An empty remark does not count as one of the three. */
+        DraftingSaveFeedbackOnDraftRequest: components["schemas"]["DraftingSaveFeedbackOnDraftValues"] & (unknown | unknown | unknown);
+        /** @description The fields of an evaluation of a saved draft. */
+        DraftingSaveFeedbackOnDraftValues: {
+            /** @description The editorial session that holds the message. */
+            sessionId: string;
+            /** @description UUID of the stored message that saved the draft. */
+            messageId: string;
+            /** @enum {string} */
+            type: "draft";
+            /** @description The overall quality of the draft, from 1 to 5. */
+            quality?: number;
+            /** @description What the editor found wrong with the draft. */
+            issues?: components["schemas"]["DraftingFeedbackIssue"][];
+            /** @description Anything else about the draft. */
+            remark?: string;
+        };
+        DraftingDeleteFeedbackRequest: {
+            /** @description The editorial session that holds the message. */
+            sessionId: string;
+            /** @description UUID of the stored message the feedback is on. */
+            messageId: string;
+            type: components["schemas"]["DraftingFeedbackType"];
+        };
+        DraftingDeleteFeedbackResponse: {
+            /** @description False when the caller had given no feedback to delete. */
+            deleted: boolean;
         };
         /** @description Request body for the echo stream endpoint. */
         EchoRequest: {
@@ -1022,6 +1138,92 @@ export interface operations {
             };
             /** @description Rendering failed. See the system log for details. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    postDraftingSaveFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftingSaveFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description The feedback as it is now stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftingFeedback"];
+                };
+            };
+            /** @description Validation error. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description The message does not belong to the session. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    postDraftingDeleteFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftingDeleteFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether a feedback was removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftingDeleteFeedbackResponse"];
+                };
+            };
+            /** @description Validation error. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description The message does not belong to the session. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

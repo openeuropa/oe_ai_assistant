@@ -3,3 +3,8 @@ entity.ai_editorial_session.collection:
   title: 'AI Editorial Sessions'
   base_route: system.admin_content
   weight: 20
+
+entity.ai_editorial_feedback_type.edit_form:
+  route_name: entity.ai_editorial_feedback_type.edit_form
+  base_route: entity.ai_editorial_feedback_type.edit_form
+  title: 'Edit'

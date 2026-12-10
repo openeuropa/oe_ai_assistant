@@ -20,3 +20,8 @@ access ai editorial session neuron history:
 access ai editorial session activity:
   title: 'Access the activity of an AI editorial session'
   description: 'View the record of what happened in an AI editorial session.'
+
+audit ai editorial session:
+  title: 'Audit AI editorial sessions'
+  description: 'Open every AI editorial session and read the feedback its users gave.'
+  restrict access: true

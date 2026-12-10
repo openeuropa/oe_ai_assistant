@@ -1,0 +1,22 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.ai_editorial_feedback.quality
+    - oe_ai_assistant.ai_editorial_feedback_type.draft
+id: ai_editorial_feedback.draft.quality
+field_name: quality
+entity_type: ai_editorial_feedback
+bundle: draft
+label: 'Overall quality'
+description: 'The quality of the draft, from 1 to 5.'
+required: false
+translatable: false
+default_value: {  }
+default_value_callback: ''
+settings:
+  min: 1
+  max: 5
+  prefix: ''
+  suffix: ''
+field_type: integer
