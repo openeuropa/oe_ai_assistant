@@ -13,11 +13,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Extensions the backend accepts, driving the upload hint. */
+const extensions = ["txt", "doc", "docx", "pdf", "md"];
+
 /** Documents shown by the static upload state stories. */
 const attachedDocuments = [
   {
     id: "attached-brief",
     title: "EU AI Act briefing note.pdf",
+    status: "done" as const,
     meta: { type: "pdf", size: 245760 },
   },
 ];
@@ -29,8 +33,10 @@ function InteractiveDocuments() {
     <div className="max-w-2xl border border-gray-200 bg-white">
       <DocumentsPanel
         selected={documents.selected}
+        extensions={documents.extensions}
         uploads={documents.uploads}
         onRemove={documents.removeDocument}
+        onRetry={documents.retryDocument}
         onUpload={documents.uploadFiles}
         onDismissUpload={documents.dismissUpload}
         onClose={() => {}}
@@ -49,8 +55,10 @@ export const Empty: Story = {
     <div className="max-w-2xl border border-gray-200 bg-white">
       <DocumentsPanel
         selected={[]}
+        extensions={extensions}
         uploads={[]}
         onRemove={() => {}}
+        onRetry={() => {}}
         onUpload={() => {}}
         onDismissUpload={() => {}}
         onClose={() => {}}
@@ -65,8 +73,10 @@ export const Loading: Story = {
     <div className="max-w-2xl border border-gray-200 bg-white">
       <DocumentsPanel
         selected={[]}
+        extensions={extensions}
         uploads={[]}
         onRemove={() => {}}
+        onRetry={() => {}}
         onUpload={() => {}}
         onDismissUpload={() => {}}
         onClose={() => {}}
@@ -85,6 +95,7 @@ export const Uploading: Story = {
     <div className="max-w-2xl border border-gray-200 bg-white">
       <DocumentsPanel
         selected={attachedDocuments}
+        extensions={extensions}
         uploads={[
           {
             id: "upload-1",
@@ -100,6 +111,7 @@ export const Uploading: Story = {
           },
         ]}
         onRemove={() => {}}
+        onRetry={() => {}}
         onUpload={() => {}}
         onDismissUpload={() => {}}
         onClose={() => {}}
@@ -117,6 +129,7 @@ export const UploadFailed: Story = {
     <div className="max-w-2xl border border-gray-200 bg-white">
       <DocumentsPanel
         selected={attachedDocuments}
+        extensions={extensions}
         uploads={[
           {
             id: "upload-1",
@@ -133,6 +146,63 @@ export const UploadFailed: Story = {
           },
         ]}
         onRemove={() => {}}
+        onRetry={() => {}}
+        onUpload={() => {}}
+        onDismissUpload={() => {}}
+        onClose={() => {}}
+      />
+    </div>
+  ),
+};
+
+/** Every pipeline state at once, next to a slot that is still uploading. */
+export const Statuses: Story = {
+  render: () => (
+    <div className="max-w-2xl border border-gray-200 bg-white">
+      <DocumentsPanel
+        selected={[
+          {
+            id: "doc-scheduled",
+            title: "Scheduled.pdf",
+            status: "scheduled",
+            meta: { type: "pdf", size: 245760 },
+          },
+          {
+            id: "doc-extracting",
+            title: "Extracting.docx",
+            status: "extracting",
+            meta: { type: "docx", size: 98304 },
+          },
+          {
+            id: "doc-summarizing",
+            title: "Summarizing.txt",
+            status: "summarizing",
+            meta: { type: "txt", size: 20480 },
+          },
+          {
+            id: "doc-done",
+            title: "Ready.pdf",
+            status: "done",
+            meta: { type: "pdf", size: 131072 },
+          },
+          {
+            id: "doc-error",
+            title: "Failed.md",
+            status: "error",
+            meta: { type: "md", size: 4096 },
+          },
+        ]}
+        extensions={extensions}
+        uploads={[
+          {
+            id: "upload-1",
+            title: "Uploading.txt",
+            size: 61440,
+            status: "uploading",
+          },
+        ]}
+        onRemove={() => {}}
+        onRetry={() => {}}
         onUpload={() => {}}
         onDismissUpload={() => {}}
         onClose={() => {}}

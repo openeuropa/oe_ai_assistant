@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\Entity;
 
+use Drupal\ai_neuron\Entity\NeuronMessageInterface;
+use Drupal\Core\Database\IntegrityConstraintViolationException;
 use Drupal\Core\Entity\ContentEntityBase;
+use Drupal\Core\Entity\EntityStorageException;
 use Drupal\Core\Entity\EntityChangedTrait;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\node\NodeInterface;
+use Drupal\oe_ai_assistant\Exception\FeedbackValidationException;
 use Drupal\user\EntityOwnerTrait;
 
 /**
@@ -255,6 +259,113 @@ class AiEditorialSession extends ContentEntityBase implements AiEditorialSession
   public function deleteActivity(): void {
     $storage = $this->activityStorage();
     $storage->delete($storage->loadMultiple($this->activityQuery()->execute()));
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function feedback(?int $uid = NULL): array {
+    $conditions = ['session' => $this->id()];
+    if ($uid !== NULL) {
+      $conditions['uid'] = $uid;
+    }
+    $entries = $this->feedbackStorage()->loadByProperties($conditions);
+    ksort($entries);
+
+    return array_values($entries);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function ownFeedback(NeuronMessageInterface $row, string $type, string $target, ?int $uid = NULL): ?AiEditorialFeedbackInterface {
+    $found = $this->feedbackStorage()->loadByProperties([
+      'type' => $type,
+      'session' => $this->id(),
+      'message' => $row->id(),
+      'target_id' => $target,
+      'uid' => $uid ?? \Drupal::currentUser()->id(),
+    ]);
+    // The base table has a unique key on kind, target and user, so this
+    // query matches at most one entry.
+    $feedback = reset($found);
+
+    return $feedback instanceof AiEditorialFeedbackInterface ? $feedback : NULL;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function saveFeedback(NeuronMessageInterface $row, string $type, string $target, array $values): AiEditorialFeedbackInterface {
+    try {
+      return $this->writeFeedback($row, $type, $target, $values);
+    }
+    catch (EntityStorageException $e) {
+      if (!$e->getPrevious() instanceof IntegrityConstraintViolationException) {
+        throw $e;
+      }
+      // Our insert hit the unique key, so a request that arrived with ours
+      // saved its feedback first. Calling writeFeedback() again finds that
+      // entry and stores our values on it, so the later post wins.
+      return $this->writeFeedback($row, $type, $target, $values);
+    }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function deleteFeedback(): void {
+    $storage = $this->feedbackStorage();
+    $storage->delete($storage->loadByProperties(['session' => $this->id()]));
+  }
+
+  /**
+   * Creates or updates the current user's feedback and stores the values.
+   *
+   * @throws \Drupal\oe_ai_assistant\Exception\FeedbackValidationException
+   *   When a field refuses one of the values.
+   * @throws \Drupal\Core\Entity\EntityStorageException
+   *   When the storage refuses the save, a unique key violation included.
+   */
+  private function writeFeedback(NeuronMessageInterface $row, string $type, string $target, array $values): AiEditorialFeedbackInterface {
+    $feedback = $this->ownFeedback($row, $type, $target) ?? $this->feedbackStorage()->create([
+      'type' => $type,
+      'session' => $this->id(),
+      'message' => $row->id(),
+      'target_id' => $target,
+      'uid' => \Drupal::currentUser()->id(),
+    ]);
+    assert($feedback instanceof AiEditorialFeedbackInterface);
+
+    // Each save replaces all the values of the feedback. A field that is
+    // not in the request becomes NULL.
+    foreach (['rating', 'quality', 'issues', 'remark'] as $field) {
+      if ($feedback->hasField($field)) {
+        $feedback->set($field, $values[$field] ?? NULL);
+      }
+    }
+
+    // The request contract refuses an empty remark, but spaces alone
+    // pass its minLength. Stored as they are, they count as a remark.
+    // The feedback page prints Yes in its Remark column, and
+    // get-messages returns the spaces.
+    $remark = trim((string) $feedback->get('remark')->value);
+    $feedback->set('remark', $remark === '' ? NULL : $remark);
+
+    $violations = $feedback->validate();
+    if ($violations->count() > 0) {
+      throw new FeedbackValidationException($violations);
+    }
+    $feedback->save();
+
+    return $feedback;
+  }
+
+  /**
+   * Returns the storage that holds the feedback entries.
+   */
+  private function feedbackStorage(): EntityStorageInterface {
+    return \Drupal::entityTypeManager()->getStorage('ai_editorial_feedback');
   }
 
   /**

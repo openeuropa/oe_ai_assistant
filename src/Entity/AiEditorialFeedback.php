@@ -5,25 +5,21 @@ declare(strict_types=1);
 namespace Drupal\oe_ai_assistant\Entity;
 
 use Drupal\ai_neuron\Entity\NeuronMessageInterface;
+use Drupal\Component\Render\PlainTextOutput;
 use Drupal\Core\Entity\Attribute\ContentEntityType;
 use Drupal\Core\Entity\ContentEntityBase;
+use Drupal\Core\Entity\Routing\AdminHtmlRouteProvider;
 use Drupal\Core\Entity\EntityChangedTrait;
 use Drupal\Core\Entity\EntityTypeInterface;
-use Drupal\oe_ai_assistant\Routing\AiEditorialFeedbackHtmlRouteProvider;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\oe_ai_assistant\AiEditorialFeedbackAccessControlHandler;
+use Drupal\oe_ai_assistant\AiEditorialFeedbackStorageSchema;
 use Drupal\oe_ai_assistant\AiEditorialFeedbackViewBuilder;
 use Drupal\user\EntityOwnerTrait;
 
 /**
  * Defines the feedback a user gave on one message of an editorial session.
- *
- * The bundle says which kind this is, either a thumbs up or down on an
- * assistant reply (message) or a review of a draft the session saved
- * (draft), and it carries the configured fields the user fills in. The base
- * fields below only record who gave the feedback, in which session, and on
- * which row of the conversation.
  */
 #[ContentEntityType(
   id: 'ai_editorial_feedback',
@@ -40,9 +36,10 @@ use Drupal\user\EntityOwnerTrait;
   ],
   handlers: [
     'access' => AiEditorialFeedbackAccessControlHandler::class,
+    'storage_schema' => AiEditorialFeedbackStorageSchema::class,
     'view_builder' => AiEditorialFeedbackViewBuilder::class,
     'route_provider' => [
-      'html' => AiEditorialFeedbackHtmlRouteProvider::class,
+      'html' => AdminHtmlRouteProvider::class,
     ],
   ],
   links: [
@@ -52,6 +49,9 @@ use Drupal\user\EntityOwnerTrait;
   admin_permission: 'administer ai editorial sessions',
   bundle_entity_type: 'ai_editorial_feedback_type',
   field_ui_base_route: 'entity.ai_editorial_feedback_type.edit_form',
+  constraints: [
+    'DraftEvaluationNotEmpty' => [],
+  ],
 )]
 class AiEditorialFeedback extends ContentEntityBase implements AiEditorialFeedbackInterface {
 
@@ -64,13 +64,16 @@ class AiEditorialFeedback extends ContentEntityBase implements AiEditorialFeedba
   public function label(): string {
     $type = $this->get('type')->entity?->label() ?? $this->bundle();
 
-    return (string) new TranslatableMarkup('@type by @user', [
+    $label = new TranslatableMarkup('@type by @user', [
       '@type' => $type,
-      // Cancelling the account leaves the uid reference dangling, so
-      // getOwner() returns NULL. Without a fallback the label would come out
-      // as "Message by " and look like a bug.
+      // Cancelling the account leaves the uid dangling, so getOwner() is NULL.
       '@user' => $this->getOwner()?->getDisplayName() ?? new TranslatableMarkup('a deleted user'),
     ]);
+
+    // Casting a TranslatableMarkup to a string escapes its placeholders, so
+    // the apostrophe in a name like D'Amico becomes &#039;. Whoever prints
+    // the label escapes that again, and the user reads D&#039;Amico.
+    return PlainTextOutput::renderFromHtml((string) $label);
   }
 
   /**
@@ -136,10 +139,11 @@ class AiEditorialFeedback extends ContentEntityBase implements AiEditorialFeedba
       ->setSetting('target_type', 'neuron_message')
       ->setRequired(TRUE);
 
-    $fields['tool_call_id'] = BaseFieldDefinition::create('string')
-      ->setLabel(t('Tool call'))
-      ->setDescription(t('The save call an evaluation is about. A rating carries none.'))
-      ->setSetting('max_length', 255);
+    $fields['target_id'] = BaseFieldDefinition::create('string')
+      ->setLabel(t('Target'))
+      ->setDescription(t('What the feedback is about, a message or the save call of a draft.'))
+      ->setSetting('max_length', 255)
+      ->setRequired(TRUE);
 
     $fields['created'] = BaseFieldDefinition::create('created')
       ->setLabel(t('Created'))

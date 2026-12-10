@@ -53,7 +53,7 @@ final class SessionFeedbackController extends ControllerBase {
    *   The render array: one table of every feedback the session collected.
    */
   public function view(AiEditorialSessionInterface $ai_editorial_session): array {
-    $entries = $this->feedbackOf($ai_editorial_session);
+    $entries = $ai_editorial_session->feedback();
 
     $rows = [];
     foreach ($entries as $entry) {
@@ -62,7 +62,7 @@ final class SessionFeedbackController extends ControllerBase {
         (string) ($entry->get('type')->entity?->label() ?? $entry->bundle()),
         (string) ($entry->getOwner()?->getDisplayName() ?? '-'),
         $this->summary($entry),
-        $entry->get('remark')->value === NULL ? $this->t('No') : $this->t('Yes'),
+        $entry->get('remark')->isEmpty() ? $this->t('No') : $this->t('Yes'),
         $this->dateFormatter->format($entry->getCreatedTime(), 'short'),
         $this->dateFormatter->format($entry->getChangedTime(), 'short'),
         [
@@ -110,29 +110,16 @@ final class SessionFeedbackController extends ControllerBase {
       if ($owner !== NULL) {
         $cacheability->addCacheableDependency($owner);
       }
+      // The Type column prints the bundle's label, which can be renamed.
+      // A page cached before a rename would keep showing the old label.
+      $bundle = $entry->get('type')->entity;
+      if ($bundle !== NULL) {
+        $cacheability->addCacheableDependency($bundle);
+      }
     }
     $cacheability->applyTo($build);
 
     return $build;
-  }
-
-  /**
-   * Loads the feedback of a session, oldest first.
-   *
-   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
-   *   The session to read.
-   *
-   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface[]
-   *   The feedback entities.
-   */
-  private function feedbackOf(AiEditorialSessionInterface $session): array {
-    $storage = $this->entityTypeManager()->getStorage('ai_editorial_feedback');
-    $entries = $storage->loadByProperties(['session' => $session->id()]);
-    // loadByProperties() keys the entries by id, and ids grow with time.
-    // Sorting the keys is enough to put the oldest entry first.
-    ksort($entries);
-
-    return array_values($entries);
   }
 
   /**

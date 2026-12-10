@@ -10,7 +10,7 @@ entity_type: ai_editorial_feedback
 bundle: draft
 label: 'Overall quality'
 description: 'The quality of the draft, from 1 to 5.'
-required: true
+required: false
 translatable: false
 default_value: {  }
 default_value_callback: ''

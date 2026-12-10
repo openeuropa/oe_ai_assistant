@@ -17,6 +17,7 @@
 import { X } from "lucide-react";
 import { HoverCard } from "radix-ui";
 import { Fragment, useEffect, useRef } from "react";
+import { displayDraftVersion } from "../draft-version";
 import { useSavedVersions } from "../saved-versions";
 import { openSessionDraft, useSessionDrafts } from "../session-drafts";
 import { setDraftingState, useDraftingSlice } from "../store";
@@ -96,7 +97,7 @@ export function DraftRail() {
             }
             className={`flex h-9 w-full shrink-0 cursor-pointer items-center justify-center rounded-r-md border-y border-r text-xs font-medium transition-colors ${tabClasses(isActive, isSaved)}`}
           >
-            {isActive ? <X size={14} /> : `v${draft.version}`}
+            {isActive ? <X size={14} /> : displayDraftVersion(draft.version)}
           </button>
         );
 

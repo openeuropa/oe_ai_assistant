@@ -37,7 +37,7 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
     $this->assertArrayHasKey('remark', $draft);
     $this->assertArrayNotHasKey('rating', $draft);
 
-    $this->assertTrue($draft['quality']->isRequired());
+    $this->assertFalse($draft['quality']->isRequired());
     $this->assertFalse($draft['issues']->isRequired());
     $this->assertFalse($draft['remark']->isRequired());
   }
@@ -63,10 +63,7 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
     $rating->set('rating', 'sideways');
     $this->assertSame(1, $rating->validate()->count(), 'A rating outside the allowed values is refused.');
 
-    $evaluation = $this->createFeedback($session, $row, $author, 'draft', []);
-    $this->assertSame(1, $evaluation->validate()->count(), 'An evaluation without a quality is refused.');
-
-    $evaluation->set('quality', 9);
+    $evaluation = $this->createFeedback($session, $row, $author, 'draft', ['quality' => 9]);
     $this->assertSame(1, $evaluation->validate()->count(), 'A quality above five is refused.');
 
     $evaluation->set('quality', 4);
@@ -80,10 +77,47 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
+   * Tests that a draft evaluation needs a quality, an issue or a remark.
+   */
+  public function testEvaluationNeedsValue(): void {
+    $author = $this->createUser();
+    $session = $this->createSession($author);
+    $row = $this->createRow($session);
+    // Only the owner of the session passes the check on the session
+    // reference. As anonymous, each validate() has one more violation.
+    $this->container->get('account_switcher')->switchTo($author);
+
+    $evaluation = $this->createFeedback($session, $row, $author, 'draft', []);
+    $this->assertSame(1, $evaluation->validate()->count(), 'An evaluation with no value is refused.');
+
+    // A remark of only spaces has no text, so it is not a value.
+    $evaluation->set('remark', '   ');
+    $this->assertSame(1, $evaluation->validate()->count(), 'A remark of only spaces is refused.');
+
+    // Each of the three fields is enough alone.
+    $values = [
+      'quality' => 3,
+      'issues' => ['layout'],
+      'remark' => 'The dates are wrong.',
+    ];
+    foreach ($values as $field => $value) {
+      $evaluation = $this->createFeedback($session, $row, $author, 'draft', [$field => $value]);
+      $this->assertSame(0, $evaluation->validate()->count(), "An evaluation with only $field is accepted.");
+    }
+
+    // The rule does not apply to a rating.
+    $rating = $this->createFeedback($session, $row, $author, 'message', ['rating' => 'up']);
+    $this->assertSame(0, $rating->validate()->count(), 'A rating without a remark is accepted.');
+  }
+
+  /**
    * Tests that a saved feedback reports its session, row, owner and label.
    */
   public function testAccessors(): void {
     $author = $this->createUser();
+    // The apostrophe is the point of this name. A label that escapes its
+    // placeholders would read D&#039;Amico.
+    $author->setUsername("D'Amico")->save();
     $session = $this->createSession($author);
     $row = $this->createRow($session);
 
@@ -94,7 +128,7 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
     $this->assertSame($row->id(), $feedback->getMessage()?->id());
     $this->assertSame((int) $author->id(), (int) $feedback->getOwnerId());
     $this->assertGreaterThan(0, $feedback->getCreatedTime());
-    $this->assertSame('Message by ' . $author->getDisplayName(), $feedback->label());
+    $this->assertSame("Message by D'Amico", $feedback->label());
   }
 
   /**
@@ -149,6 +183,7 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
         'type' => $type,
         'session' => $session->id(),
         'message' => $row->id(),
+        'target_id' => $row->get('message_id')->value,
         'uid' => $author->id(),
       ] + $values);
   }

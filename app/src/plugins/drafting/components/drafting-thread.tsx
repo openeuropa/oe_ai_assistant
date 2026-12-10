@@ -28,6 +28,7 @@ import {
   FileText,
   PenLine,
   SendHorizontal,
+  Square,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
@@ -493,9 +494,8 @@ function ComposerAttachment() {
  * with the text input on top and a bottom row holding the editorial
  * context pill buttons on the left and the send button on the right.
  *
- * Every control goes dead while a save waits. A message sent then starts
- * a turn that drops the save, so the editor would lose the decision they
- * were asked for by answering something else.
+ * Keep the next message editable while a reply runs or a save waits, but
+ * block sending until the current turn and its save decision are settled.
  */
 function Composer({
   tabs,
@@ -507,6 +507,17 @@ function Composer({
   /** A save waits for a decision, which is the editor's only move. */
   isLocked?: boolean;
 }) {
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+  const isExecutingTool = useAuiState((s) =>
+    s.thread.messages.some(
+      (message) =>
+        message.role === "assistant" &&
+        message.status?.type === "running" &&
+        message.content.some(
+          (part) => part.type === "tool-call" && part.result === undefined,
+        ),
+    ),
+  );
   return (
     <ComposerPrimitive.Root className="p-4 pt-2">
       <div className="rounded-xl border border-gray-300 bg-white shadow-sm focus-within:border-blue-500">
@@ -524,7 +535,8 @@ function Composer({
               ? "Answer the save request above to continue"
               : "Describe the content you want to draft..."
           }
-          disabled={isLocked}
+          submitMode={isLocked || isRunning ? "none" : "enter"}
+          cancelOnEscape={!isExecutingTool && !isLocked}
           className="w-full resize-none border-0 bg-transparent px-3 pt-3 text-base focus:outline-none disabled:cursor-not-allowed disabled:text-gray-400"
           autoFocus
         />
@@ -536,12 +548,25 @@ function Composer({
             defaultActiveTabId={defaultActiveTabId}
             disabled={isLocked}
           />
-          <ComposerPrimitive.Send
-            disabled={isLocked}
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <SendHorizontal size={16} />
-          </ComposerPrimitive.Send>
+          {/* One action slot: a reply in flight turns the send control
+              into the stop control. A tool call cannot be interrupted,
+              so that case keeps send, disabled. */}
+          {isRunning && !isExecutingTool ? (
+            <ComposerPrimitive.Cancel
+              aria-label="Stop response"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+            >
+              <Square size={14} fill="currentColor" />
+            </ComposerPrimitive.Cancel>
+          ) : (
+            <ComposerPrimitive.Send
+              aria-label="Send message"
+              disabled={isLocked || isRunning}
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <SendHorizontal size={16} />
+            </ComposerPrimitive.Send>
+          )}
         </div>
       </div>
     </ComposerPrimitive.Root>

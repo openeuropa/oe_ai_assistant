@@ -317,14 +317,31 @@ DraftingSaveFeedbackOnMessageRequest:
     remark:
       type: string
       description: What made the reply good or bad.
+      minLength: 1
+      maxLength: 500
 
 DraftingSaveFeedbackOnDraftRequest:
-  type: object
   description: >
-    An evaluation of a saved draft. Only the quality is required. An
-    editor who found nothing wrong with the draft sends the evaluation
-    with no issues and no remark.
-  required: [sessionId, toolCallId, type, quality]
+    An evaluation of a saved draft. It must carry at least one of
+    quality, issues and remark. An empty remark does not count as one of
+    the three.
+  # An anyOf branch that lists only required keys has nothing for
+  # openapi-typescript to emit, so the branch renders as "unknown". Beside
+  # properties, the anyOf becomes a union with the fields. TypeScript reads
+  # "fields | unknown" as "unknown", so the request body type checks
+  # nothing. The fields live in DraftingSaveFeedbackOnDraftValues, and this
+  # allOf makes an intersection, which keeps their types.
+  allOf:
+    - $ref: "../../openapi.yaml#/components/schemas/DraftingSaveFeedbackOnDraftValues"
+    - anyOf:
+        - required: [quality]
+        - required: [issues]
+        - required: [remark]
+
+DraftingSaveFeedbackOnDraftValues:
+  type: object
+  description: The fields of an evaluation of a saved draft.
+  required: [sessionId, toolCallId, type]
   additionalProperties: false
   properties:
     sessionId:
@@ -356,6 +373,8 @@ DraftingSaveFeedbackOnDraftRequest:
     remark:
       type: string
       description: Anything else about the draft.
+      minLength: 1
+      maxLength: 500
 
 DraftingDeleteFeedbackRequest:
   description: >

@@ -5,8 +5,18 @@ declare(strict_types=1);
 namespace Drupal\Tests\oe_ai_assistant\ExistingSite;
 
 use Drupal\ai_neuron\Entity\NeuronMessageInterface;
+use Drupal\Core\Url;
+use Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
+use Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\SaveDraftNeuronTool;
+use GuzzleHttp\Client;
+use GuzzleHttp\Promise\Utils;
+use NeuronAI\Chat\Messages\AssistantMessage;
+use NeuronAI\Chat\Messages\ToolCallMessage;
+use NeuronAI\Chat\Messages\ToolResultMessage;
+use NeuronAI\Chat\Messages\UserMessage;
+use NeuronAI\Tools\ToolCall;
 
 /**
  * Integration test for the feedback actions of the drafting plugin.
@@ -76,6 +86,82 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
+   * The site stores one feedback when the editor's ratings overlap.
+   */
+  public function testParallelSavesStoreOneFeedback(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+
+    // The test browser sends one request at a time, so the saves would
+    // never overlap. A second HTTP client sends them together, with the
+    // session cookie and the CSRF token of the browser so the site sees
+    // the same user.
+    $cookies = [];
+    foreach ($this->getSession()->getDriver()->getClient()->getCookieJar()->all() as $cookie) {
+      $cookies[] = $cookie->getName() . '=' . $cookie->getValue();
+    }
+    $headers = [
+      'Content-Type' => 'application/json',
+      'X-CSRF-Token' => $this->getCsrfToken(),
+      'Cookie' => implode('; ', $cookies),
+    ];
+    $client = new Client(['base_uri' => $this->baseUrl, 'http_errors' => FALSE]);
+
+    // Overlapping saves do not collide on every try, so one round alone
+    // could pass. Each of the 5 rounds rates a new reply with 6 requests
+    // at once, and alternates up and down like an editor clicking fast.
+    $report = [];
+    $statuses = [];
+    $counts = [];
+    $replies = [];
+    foreach (range(1, 5) as $round) {
+      $reply = $this->createReply($session, sprintf('Reply %d.', $round));
+      $replies[] = $reply;
+
+      $promises = [];
+      foreach (range(1, 6) as $i) {
+        $promises[] = $client->postAsync('/api/ai/plugins/drafting/save-feedback', [
+          'headers' => $headers,
+          'body' => json_encode([
+            'sessionId' => $session->id(),
+            'messageId' => $reply->get('message_id')->value,
+            'type' => 'message',
+            'rating' => $i % 2 ? 'up' : 'down',
+          ]),
+        ]);
+      }
+
+      $statuses[$round] = array_map(
+        static fn (array $r): int => $r['value']->getStatusCode(),
+        Utils::settle($promises)->wait(),
+      );
+
+      $counts[$round] = count($this->feedbackOn($session, $reply, (int) $user->id()));
+      $report[] = sprintf('round %d: statuses %s, stored %d', $round, implode(',', $statuses[$round]), $counts[$round]);
+    }
+
+    // If the retry does not work, some saves can return status 500.
+    // Verify that all the saves return 200.
+    $this->assertSame(array_fill(1, 5, array_fill(0, 6, 200)), $statuses, 'Each save must answer 200. ' . implode('; ', $report));
+    $this->assertSame(array_fill(1, 5, 1), $counts, 'One user must hold one feedback per reply. ' . implode('; ', $report));
+
+    $items = array_values(array_filter($this->getMessages($session), static fn (array $m): bool => $m['id'] === $replies[0]->get('message_id')->value));
+    $own = array_filter($items[0]['feedback'] ?? [], static fn (array $f): bool => $f['own']);
+    $this->assertCount(1, $own, 'get-messages must return one own feedback on the reply.');
+
+    // One delete leaves the reply with no feedback only if the 6 saves
+    // stored a single entry.
+    $deleted = $this->httpPost('/api/ai/plugins/drafting/delete-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $replies[0]->get('message_id')->value,
+      'type' => 'message',
+    ]);
+    $this->assertSame(['deleted' => TRUE], json_decode($deleted['body'], TRUE));
+    $this->assertEmpty($this->feedbackOn($session, $replies[0], (int) $user->id()), 'No feedback must stay after deleted:TRUE.');
+  }
+
+  /**
    * The editor evaluates a draft the save tool stored.
    */
   public function testDraftEvaluation(): void {
@@ -111,7 +197,29 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
-   * The request schema refuses a mixed body and an incomplete evaluation.
+   * Tests that a draft evaluation with a remark of only spaces is refused.
+   */
+  public function testEvaluationWithBlankRemarkIsRefused(): void {
+    $user = $this->createUser(['use oe ai assistant']);
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+    $this->createSaveResult($session, '1.0');
+
+    // The request schema accepts this body, because minLength counts the
+    // spaces. The server removes the spaces, and the evaluation then has
+    // no value.
+    $result = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'toolCallId' => self::SAVE_CALL_ID,
+      'type' => 'draft',
+      'remark' => '   ',
+    ]);
+    $this->assertSame(400, $result['status'], 'Body: ' . $result['body']);
+    $this->assertEmpty($this->feedbackOf($session), 'No evaluation is stored.');
+  }
+
+  /**
+   * The request schema refuses a mixed body and one with no feedback in it.
    */
   public function testSchemaRefusesMixedBodies(): void {
     $user = $this->createUser(['use oe ai assistant']);
@@ -137,22 +245,69 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     ]);
     $this->assertSame(400, $empty['status']);
 
-    // The draft branch refuses a body with no quality, with or without
-    // issues.
+    // Use a saved draft, because a reply refuses all draft evaluations.
+    // The plugin also refuses an empty evaluation with status 400.
+    // The code "bad_request" shows that the schema refused it.
+    $this->createSaveResult($session, '1.0');
+
+    // The draft branch requires a quality, an issue or a remark.
     $nothing = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'toolCallId' => 'call_save_1',
+      'toolCallId' => self::SAVE_CALL_ID,
       'type' => 'draft',
     ]);
     $this->assertSame(400, $nothing['status']);
+    $this->assertSame('bad_request', json_decode($nothing['body'], TRUE)['code']);
 
-    $noQuality = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+    // An empty remark passes the rule above. The minLength rule refuses it.
+    $noText = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'toolCallId' => 'call_save_1',
+      'toolCallId' => self::SAVE_CALL_ID,
       'type' => 'draft',
-      'issues' => ['accuracy'],
+      'remark' => '',
     ]);
-    $this->assertSame(400, $noQuality['status']);
+    $this->assertSame(400, $noText['status'], 'An evaluation of an empty remark alone is refused.');
+    $this->assertSame('bad_request', json_decode($noText['body'], TRUE)['code']);
+
+    $tooLongEvaluation = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'toolCallId' => self::SAVE_CALL_ID,
+      'type' => 'draft',
+      'remark' => str_repeat('a', 501),
+    ]);
+    $this->assertSame(400, $tooLongEvaluation['status'], 'An evaluation with a remark of 501 characters is refused.');
+    $this->assertSame('bad_request', json_decode($tooLongEvaluation['body'], TRUE)['code']);
+
+    $this->assertEmpty($this->feedbackOf($session), 'No evaluation is stored.');
+
+    $atLimitEvaluation = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'toolCallId' => self::SAVE_CALL_ID,
+      'type' => 'draft',
+      'remark' => str_repeat('a', 500),
+    ]);
+    $this->assertSame(200, $atLimitEvaluation['status'], 'An evaluation with a remark of 500 characters is stored.');
+
+    // The remark field itself has no length limit, so the maxLength of
+    // the request contract is the only cap. These two bodies pin it at
+    // 500 characters.
+    $atLimit = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->get('message_id')->value,
+      'type' => 'message',
+      'rating' => 'up',
+      'remark' => str_repeat('a', 500),
+    ]);
+    $this->assertSame(200, $atLimit['status'], 'A remark of 500 characters is stored.');
+
+    $tooLong = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
+      'sessionId' => $session->id(),
+      'messageId' => $reply->get('message_id')->value,
+      'type' => 'message',
+      'rating' => 'up',
+      'remark' => str_repeat('a', 501),
+    ]);
+    $this->assertSame(400, $tooLong['status'], 'A longer remark is refused.');
   }
 
   /**
@@ -192,32 +347,46 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
   }
 
   /**
-   * A reply that also calls a tool takes a rating on the words it carries.
+   * The editor rates the words the model writes beside a tool call.
    */
-  public function testRatingOnTheReplyThatCallsTheSaveTool(): void {
+  public function testTextBeforeToolCallTakesRating(): void {
     $user = $this->createUser(['use oe ai assistant']);
     $this->loginUser($user);
     $session = $this->createSession($user);
 
-    // Neuron stores a reply that also calls a tool as one row, with the
-    // words in the content and the call in the meta.
-    $reply = $this->createRow($session, 'assistant', [
-      'content' => json_encode([['type' => 'text', 'content' => 'I am saving it now.']], JSON_THROW_ON_ERROR),
-      'meta' => json_encode([
-        'type' => 'tool_call',
-        'tools' => [
-          ['name' => SaveDraftNeuronTool::TOOL_ID, 'callId' => 'call_save_9'],
-        ],
-      ], JSON_THROW_ON_ERROR),
-    ]);
+    // Write the 4 rows of one chat turn through the store the agent uses.
+    // The rows then carry the roles and the meta types of a drafting run:
+    // 1. The prompt of the user.
+    // 2. An answer with text and a tool call in the same row, as
+    //    \Drupal\ai_neuron\Providers\DrupalAiProvider::toMessage() builds it.
+    // 3. The result of the tool call, which settles it.
+    // 4. The last reply of the model.
+    $store = \Drupal::service(EditorialMessageStore::class)->forSession($session);
+    $thread = $session->editorialThread();
+    $store->append($thread, new UserMessage('Please draft it, go ahead.'));
+    $call = new ToolCall('drafting_draft_content', 'call_1', []);
+    $store->append($thread, new ToolCallMessage('Sure, drafting now.', [$call]));
+    $settled = new ToolCall('drafting_draft_content', 'call_1', []);
+    $settled->setResult(json_encode(['version' => '1.0']));
+    $store->append($thread, new ToolResultMessage([$settled]));
+    $store->append($thread, new AssistantMessage('Draft 1.0 is ready.'));
 
-    $saved = $this->saveFeedback([
+    // The transcript shows the text of the tool call row as an assistant
+    // reply. It has an id of its own, so the client shows it like any other
+    // reply.
+    $messages = $this->getMessages($session);
+    $intro = array_values(array_filter($messages, static fn (array $m): bool => ($m['content'] ?? NULL) === 'Sure, drafting now.'));
+    $this->assertCount(1, $intro, 'The transcript shows the text of the tool call row. ' . json_encode($messages));
+    $this->assertSame('assistant', $intro[0]['role']);
+    $this->assertNotEmpty($intro[0]['id']);
+
+    $rated = $this->httpPost('/api/ai/plugins/drafting/save-feedback', [
       'sessionId' => $session->id(),
-      'messageId' => $reply->get('message_id')->value,
+      'messageId' => $intro[0]['id'],
       'type' => 'message',
       'rating' => 'up',
     ]);
-    $this->assertSame('up', $saved['rating']);
+    $this->assertSame(200, $rated['status'], 'The reply must take a rating. Body: ' . $rated['body']);
   }
 
   /**
@@ -248,6 +417,43 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $this->assertSame('call_save_2', $second['toolCallId']);
     $this->assertNotSame($first['id'], $second['id']);
     $this->assertCount(2, $this->feedbackOf($session));
+  }
+
+  /**
+   * The feedback page opens only under the session that holds the feedback.
+   */
+  public function testFeedbackPageOpensOnlyUnderItsSession(): void {
+    // The name holds a character that HTML escapes. The title of the page
+    // has to show the apostrophe and not its code.
+    $user = $this->createUser(['use oe ai assistant'], "D'Amico_" . $this->randomMachineName(4));
+    $this->loginUser($user);
+    $session = $this->createSession($user);
+    $reply = $this->createReply($session, 'The draft is ready.');
+    $this->saveFeedback([
+      'sessionId' => $session->id(),
+      'messageId' => $reply->get('message_id')->value,
+      'type' => 'message',
+      'rating' => 'up',
+    ]);
+    $entries = $this->feedbackOf($session);
+    $feedback = reset($entries);
+
+    $this->drupalGet($feedback->toUrl());
+    $this->assertSession()->statusCodeEquals(200);
+    $this->assertSession()->elementTextContains('css', 'h1', 'Message by ' . $user->getDisplayName());
+
+    // The user can view this second session too. Nothing but the mismatch
+    // of the two ids keeps the page shut here.
+    $other = $this->createSession($user);
+    $this->drupalGet($this->feedbackPageUrl($other, $feedback));
+    $this->assertSession()->statusCodeEquals(404);
+
+    // A session of another user, which this user cannot read. The route
+    // checks access on the feedback alone, so the mismatch is what shuts
+    // the page, and the answer is a 404 rather than a 403.
+    $foreign = $this->createSession($this->createUser(['use oe ai assistant']));
+    $this->drupalGet($this->feedbackPageUrl($foreign, $feedback));
+    $this->assertSession()->statusCodeEquals(404);
   }
 
   /**
@@ -319,6 +525,16 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
     $messages = $this->getMessages($session);
     $this->assertCount(1, $messages[0]['feedback']);
     $this->assertSame('up', $messages[0]['feedback'][0]['rating']);
+
+    // An administrator reaches every feedback in the session.
+    // The chat shows them every entry and the feedback page opens for them.
+    $admin = $this->createUser(['use oe ai assistant', 'administer ai editorial sessions']);
+    $this->loginUser($admin);
+    $messages = $this->getMessages($session);
+    $this->assertCount(2, $messages[0]['feedback'], 'The chat shows an administrator every entry.');
+    $this->assertSame([FALSE, FALSE], array_column($messages[0]['feedback'], 'own'));
+    $this->drupalGet($session->toUrl('feedback'));
+    $this->assertSession()->statusCodeEquals(200);
   }
 
   /**
@@ -330,6 +546,27 @@ class DraftingPluginFeedbackTest extends DraftingPluginTestBase {
       'save-feedback should return 200. Body: ' . substr($result['body'], 0, 500));
 
     return json_decode($result['body'], TRUE);
+  }
+
+  /**
+   * Builds the feedback page URL that pairs a feedback with a session.
+   */
+  protected function feedbackPageUrl(AiEditorialSessionInterface $session, AiEditorialFeedbackInterface $feedback): Url {
+    return Url::fromRoute('entity.ai_editorial_feedback.canonical', [
+      'ai_editorial_session' => $session->id(),
+      'ai_editorial_feedback' => $feedback->id(),
+    ]);
+  }
+
+  /**
+   * Loads the feedback one user stored on one row of a session.
+   */
+  protected function feedbackOn(AiEditorialSessionInterface $session, NeuronMessageInterface $row, int $uid): array {
+    return array_filter(
+      $this->feedbackOf($session),
+      static fn ($entry): bool => (int) $entry->get('message')->target_id === (int) $row->id()
+        && (int) $entry->getOwnerId() === $uid,
+    );
   }
 
   /**

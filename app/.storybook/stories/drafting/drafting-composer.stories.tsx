@@ -1,7 +1,7 @@
 import { AssistantRuntimeProvider, useLocalRuntime } from "@assistant-ui/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { FileText, LayoutTemplate, Megaphone } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CardSelectPane } from "../../../src/components/ui/card-select-pane";
 import { DocumentsPanel } from "../../../src/plugins/drafting/components/documents-panel";
 import { DraftingThread } from "../../../src/plugins/drafting/components/drafting-thread";
@@ -37,21 +37,35 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Shows the three composer tabs in the real drafting chat layout. */
-function DraftingChatPreview() {
+/**
+ * Shows the three composer tabs in the real drafting chat layout.
+ *
+ * While generating, the run never settles and a message is sent on
+ * mount: the thread stays mid-reply, which is the only state that shows
+ * the typing indicator and the stop control.
+ */
+function DraftingChatPreview({ generating = false }: { generating?: boolean }) {
   const [toneId, setToneId] = useState(defaultToneId);
   const documents = useDraftingDocuments();
   const template = useDraftingTemplate();
   const runtime = useLocalRuntime({
-    run: async () => ({
-      content: [
-        {
-          type: "text",
-          text: "The saved tone will be used for the next draft.",
-        },
-      ],
-    }),
+    run: generating
+      ? () => new Promise<never>(() => {})
+      : async () => ({
+          content: [
+            {
+              type: "text",
+              text: "The saved tone will be used for the next draft.",
+            },
+          ],
+        }),
   });
+
+  useEffect(() => {
+    if (generating) {
+      runtime.thread.append("Draft a news article about the EU AI Act.");
+    }
+  }, [generating, runtime]);
 
   const toneLabel =
     toneOptions.find((option) => option.value === toneId)?.label ?? "Not set";
@@ -89,8 +103,10 @@ function DraftingChatPreview() {
               render: (close) => (
                 <DocumentsPanel
                   selected={documents.selected}
+                  extensions={documents.extensions}
                   uploads={documents.uploads}
                   onRemove={documents.removeDocument}
+                  onRetry={documents.retryDocument}
                   onUpload={documents.uploadFiles}
                   onDismissUpload={documents.dismissUpload}
                   onClose={close}
@@ -131,4 +147,9 @@ function DraftingChatPreview() {
 
 export const InDraftingChat: Story = {
   render: () => <DraftingChatPreview />,
+};
+
+/** Reply in flight: the composer is locked and offers the stop control. */
+export const Generating: Story = {
+  render: () => <DraftingChatPreview generating />,
 };

@@ -21,6 +21,7 @@ use Drupal\oe_ai_assistant\Service\Drafting\DocumentRepositoryInterface;
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
 use Drupal\oe_ai_assistant\Exception\DraftingTemplateException;
 use Drupal\oe_ai_assistant\Exception\DraftingToneException;
+use Drupal\oe_ai_assistant\Exception\FeedbackValidationException;
 use Drupal\oe_ai_assistant\Plugin\AiAssistantPluginBase;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\AmendDraftNeuronTool;
 use Drupal\oe_ai_assistant\Plugin\NeuronTool\RequestDraftNeuronTool;
@@ -550,32 +551,14 @@ class DraftingPlugin extends AiAssistantPluginBase {
     $session = $this->loadDraftingSession($body);
     $type = (string) $body['type'];
     $row = $this->feedbackTarget($session, $body, $type);
-    $callId = $type === 'draft' ? (string) $body['toolCallId'] : NULL;
+    $target = $this->feedbackTargetId($row, $body, $type);
 
-    $feedback = $this->ownFeedback($session, $row, $type, $callId) ?? $this->entityTypeManager
-      ->getStorage('ai_editorial_feedback')
-      ->create([
-        'type' => $type,
-        'session' => $session->id(),
-        'message' => $row->id(),
-        'tool_call_id' => $callId,
-        'uid' => $this->currentUser->id(),
-      ]);
-
-    // A body replaces the whole feedback, so a field the body leaves out is
-    // written back as NULL. The list covers both bundles, and each bundle
-    // carries only its own fields.
-    foreach (['rating', 'quality', 'issues', 'remark'] as $field) {
-      if ($feedback->hasField($field)) {
-        $feedback->set($field, $body[$field] ?? NULL);
-      }
+    try {
+      $feedback = $session->saveFeedback($row, $type, $target, $body);
     }
-
-    $violations = $feedback->validate();
-    if ($violations->count() > 0) {
-      throw new ActionException('invalid_request', (string) $violations->get(0)->getMessage(), 400);
+    catch (FeedbackValidationException $e) {
+      throw new ActionException('invalid_request', (string) $e->getViolations()->get(0)->getMessage(), 400);
     }
-    $feedback->save();
 
     return $this->feedbackItem($feedback, $row);
   }
@@ -594,9 +577,9 @@ class DraftingPlugin extends AiAssistantPluginBase {
     $session = $this->loadDraftingSession($body);
     $type = (string) $body['type'];
     $row = $this->feedbackTarget($session, $body, $type);
-    $callId = $type === 'draft' ? (string) $body['toolCallId'] : NULL;
+    $target = $this->feedbackTargetId($row, $body, $type);
 
-    $feedback = $this->ownFeedback($session, $row, $type, $callId);
+    $feedback = $session->ownFeedback($row, $type, $target);
     // A second delete, or a delete of feedback this user never gave, asks
     // for the state we are already in. Report that nothing was removed
     // rather than failing the request.
@@ -733,6 +716,27 @@ class DraftingPlugin extends AiAssistantPluginBase {
   }
 
   /**
+   * Returns the id a feedback of one kind is about.
+   *
+   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
+   *   The row the feedback is on.
+   * @param array $body
+   *   The decoded request body. An evaluation names its save call in
+   *   'toolCallId'.
+   * @param string $type
+   *   The kind of feedback, 'message' or 'draft'.
+   *
+   * @return string
+   *   The id of the message for a rating, the id of the save call for an
+   *   evaluation.
+   */
+  private function feedbackTargetId(NeuronMessageInterface $row, array $body, string $type): string {
+    return $type === 'draft'
+      ? (string) $body['toolCallId']
+      : (string) $row->get('message_id')->value;
+  }
+
+  /**
    * Says whether a row takes one kind of feedback.
    *
    * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
@@ -744,70 +748,53 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *   TRUE when the row takes it.
    */
   private function takesFeedback(NeuronMessageInterface $row, string $type): bool {
-    $metaType = (string) (($row->getMeta() ?? [])['type'] ?? '');
+    return match ($type) {
+      'message' => $this->isAssistantText($row),
+      'draft' => $this->isSavedDraft($row),
+      default => FALSE,
+    };
+  }
 
-    if ($type === 'message') {
-      // A model can answer with words and a tool call in one message, which
-      // Neuron stores as a single tool_call row. The editor reads those
-      // words in the thread, so the row takes a rating. A tool_call_result
-      // row carries the output of a tool, which nobody rates.
-      return (string) $row->get('role')->value === 'assistant'
-        && $metaType !== 'tool_call_result'
-        && MessageContent::toText((array) ($row->getContent() ?? [])) !== '';
-    }
-
-    if ($metaType !== 'tool_call_result') {
+  /**
+   * Says whether a row is an assistant reply with text in it.
+   */
+  private function isAssistantText(NeuronMessageInterface $row): bool {
+    if ((string) $row->get('role')->value !== 'assistant') {
       return FALSE;
     }
+
+    // A tool_call_result row holds the output of a tool, which nobody rates.
+    // A tool_call row is different, because a model can answer with words
+    // and ask for a tool in one message. Neuron keeps those words on the
+    // tool_call row, where the editor reads them as a reply.
+    if ((string) (($row->getMeta() ?? [])['type'] ?? '') === 'tool_call_result') {
+      return FALSE;
+    }
+
+    return MessageContent::toText((array) ($row->getContent() ?? [])) !== '';
+  }
+
+  /**
+   * Says whether a row is the result of a save that wrote a draft.
+   */
+  private function isSavedDraft(NeuronMessageInterface $row): bool {
+    // A row that is not a tool_call_result has no tool results.
+    // getToolResults() returns an empty array for it. Every entry it does
+    // return has both a name and a result, so the loop needs no guard.
     foreach ($row->getToolResults() as $result) {
-      if (($result['name'] ?? '') !== SaveDraftNeuronTool::TOOL_ID) {
+      if ($result['name'] !== SaveDraftNeuronTool::TOOL_ID) {
         continue;
       }
+
       // A save that failed settles its call too, answering 'error' instead
       // of the 'nodeId' of a saved draft. There is nothing for the editor
       // to evaluate, so that result takes no feedback.
-      $saved = is_array($result['result'] ?? NULL) ? $result['result'] : [];
-      if (isset($saved['nodeId'])) {
+      if (is_array($result['result']) && isset($result['result']['nodeId'])) {
         return TRUE;
       }
     }
 
     return FALSE;
-  }
-
-  /**
-   * Loads the feedback the current user gave on one row.
-   *
-   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
-   *   The session.
-   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
-   *   The row the feedback is on.
-   * @param string $type
-   *   The kind of feedback, 'message' or 'draft'.
-   * @param string|null $callId
-   *   The save call an evaluation is about. NULL for a rating, which
-   *   covers the whole row.
-   *
-   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface|null
-   *   The feedback, or NULL when this user has given none.
-   */
-  private function ownFeedback(ContentCreationSessionInterface $session, NeuronMessageInterface $row, string $type, ?string $callId = NULL): ?AiEditorialFeedbackInterface {
-    $conditions = [
-      'type' => $type,
-      'session' => $session->id(),
-      'message' => $row->id(),
-      'uid' => $this->currentUser->id(),
-    ];
-    if ($callId !== NULL) {
-      $conditions['tool_call_id'] = $callId;
-    }
-    $found = $this->entityTypeManager->getStorage('ai_editorial_feedback')
-      ->loadByProperties($conditions);
-    // A user gives at most one rating per row, and at most one evaluation
-    // per save call that row answered. So the first match is the only one.
-    $feedback = reset($found);
-
-    return $feedback instanceof AiEditorialFeedbackInterface ? $feedback : NULL;
   }
 
   /**
@@ -817,21 +804,21 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *   The session to read.
    *
    * @return array
-   *   The feedback items, grouped by the UUID of the row they are on.
+   *   The feedback items, grouped by the id of the message they are on.
    */
   private function feedbackByMessage(ContentCreationSessionInterface $session): array {
-    $conditions = ['session' => $session->id()];
-    if (!$this->currentUser->hasPermission('audit ai editorial session')) {
-      $conditions['uid'] = $this->currentUser->id();
-    }
-    $entries = $this->entityTypeManager->getStorage('ai_editorial_feedback')
-      ->loadByProperties($conditions);
-    // loadByProperties() keys the entries by id, and ids grow with time, so
-    // sorting the keys gives each message its feedback oldest first.
-    ksort($entries);
+    // The feedback page admits an auditor and an administrator, and the
+    // access handler of a feedback gives the administrator every operation.
+    // A filter on the audit permission alone would count one thing in the
+    // chat and another on the page, for the same reader.
+    $readsEveryone = $this->currentUser->hasPermission('audit ai editorial session')
+      || $this->currentUser->hasPermission('administer ai editorial sessions');
+
+    // An editor reads their own feedback.
+    $uid = $readsEveryone ? NULL : (int) $this->currentUser->id();
 
     $grouped = [];
-    foreach ($entries as $entry) {
+    foreach ($session->feedback($uid) as $entry) {
       $row = $entry->getMessage();
       if ($row === NULL) {
         continue;
@@ -869,12 +856,10 @@ class DraftingPlugin extends AiAssistantPluginBase {
       $item['rating'] = (string) $feedback->get('rating')->value;
     }
     else {
-      // The card of a draft knows the call it settled, and not yet the
-      // row the site wrote for it, so the evaluation names that call.
-      $callId = $feedback->get('tool_call_id')->value;
-      if ($callId !== NULL) {
-        $item['toolCallId'] = (string) $callId;
-      }
+      // A row can answer two save calls, so the message id does not say
+      // which draft an evaluation is about. The item names the call, and
+      // the client files the evaluation under that id.
+      $item['toolCallId'] = (string) $feedback->get('target_id')->value;
 
       $quality = $feedback->get('quality')->value;
       if ($quality !== NULL) {

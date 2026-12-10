@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\Entity;
 
+use Drupal\ai_neuron\Entity\NeuronMessageInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityChangedInterface;
 use Drupal\node\NodeInterface;
@@ -115,5 +116,66 @@ interface AiEditorialSessionInterface extends ContentEntityInterface, EntityChan
    * Removes every entry in the activity of this session.
    */
   public function deleteActivity(): void;
+
+  /**
+   * Returns the feedback given in this session, oldest first.
+   *
+   * @param int|null $uid
+   *   Only the feedback of this user. NULL reads every user's feedback,
+   *   which the caller may only show to an account that audits sessions.
+   *
+   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface[]
+   *   The feedback entities.
+   */
+  public function feedback(?int $uid = NULL): array;
+
+  /**
+   * Returns one user's feedback of one kind on one conversation row.
+   *
+   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
+   *   The row of the conversation the feedback is on.
+   * @param string $type
+   *   The kind of feedback, 'message' or 'draft'.
+   * @param string $target
+   *   The id of the message for a rating, the id of the save call for an
+   *   evaluation.
+   * @param int|null $uid
+   *   The user who gave it. NULL takes the account that asks.
+   *
+   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface|null
+   *   The feedback, or NULL when that user has given none.
+   */
+  public function ownFeedback(NeuronMessageInterface $row, string $type, string $target, ?int $uid = NULL): ?AiEditorialFeedbackInterface;
+
+  /**
+   * Stores the feedback of the account that asks on one row.
+   *
+   * A user has one feedback of each kind per target, so a second call
+   * edits the entry they already have. When two calls arrive together,
+   * one entry remains, with the values of the call that saved last.
+   *
+   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
+   *   The row of the conversation the feedback is on.
+   * @param string $type
+   *   The kind of feedback, 'message' or 'draft'.
+   * @param string $target
+   *   The id of the message for a rating, the id of the save call for an
+   *   evaluation.
+   * @param array $values
+   *   The field values, by field name. A field the array leaves out is
+   *   cleared, and a key that is not a field of the feedback is ignored.
+   *
+   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface
+   *   The stored feedback.
+   *
+   * @throws \Drupal\oe_ai_assistant\Exception\FeedbackValidationException
+   *   When a field refuses one of the values.
+   */
+  public function saveFeedback(NeuronMessageInterface $row, string $type, string $target, array $values): AiEditorialFeedbackInterface;
+
+  /**
+   * Removes every feedback given in this session.
+   */
+  public function deleteFeedback(): void;
 
 }

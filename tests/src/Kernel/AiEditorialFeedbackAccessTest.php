@@ -99,6 +99,7 @@ class AiEditorialFeedbackAccessTest extends AiEditorialSessionKernelTestBase {
         'type' => 'message',
         'session' => $session->id(),
         'message' => $message->id(),
+        'target_id' => $message->get('message_id')->value,
         'uid' => $author->id(),
         'rating' => 'up',
       ]);

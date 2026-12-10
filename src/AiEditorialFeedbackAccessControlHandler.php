@@ -13,10 +13,6 @@ use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 
 /**
  * Access control handler for AI editorial feedback.
- *
- * An account that cannot view a session must not read the feedback given in
- * it, whatever other permissions it holds. So view access on the session
- * gates every operation here.
  */
 class AiEditorialFeedbackAccessControlHandler extends EntityAccessControlHandler {
 
@@ -24,18 +20,21 @@ class AiEditorialFeedbackAccessControlHandler extends EntityAccessControlHandler
    * {@inheritdoc}
    */
   protected function checkAccess(EntityInterface $entity, $operation, AccountInterface $account): AccessResult {
-    $admin_access = AccessResult::allowedIfHasPermission($account, 'administer ai editorial sessions');
-    if ($admin_access->isAllowed()) {
-      return $admin_access;
-    }
-
     if (!$entity instanceof AiEditorialFeedbackInterface) {
       return AccessResult::neutral();
     }
 
+    // An entry whose session is gone is forbidden to everyone.
+    // There is no session to check view access on, which is why the
+    // administrator check comes after this guard.
     $session = $entity->getSession();
     if (!$session instanceof AiEditorialSessionInterface) {
       return AccessResult::forbidden()->addCacheableDependency($entity);
+    }
+
+    $admin_access = AccessResult::allowedIfHasPermission($account, 'administer ai editorial sessions');
+    if ($admin_access->isAllowed()) {
+      return $admin_access->addCacheableDependency($entity);
     }
 
     $session_access = $session->access('view', $account, TRUE);
