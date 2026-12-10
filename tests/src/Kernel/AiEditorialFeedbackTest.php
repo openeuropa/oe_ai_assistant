@@ -36,6 +36,10 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
     $this->assertArrayHasKey('issues', $draft);
     $this->assertArrayHasKey('remark', $draft);
     $this->assertArrayNotHasKey('rating', $draft);
+
+    $this->assertFalse($draft['quality']->isRequired());
+    $this->assertFalse($draft['issues']->isRequired());
+    $this->assertFalse($draft['remark']->isRequired());
   }
 
   /**
@@ -63,6 +67,8 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
     $this->assertSame(1, $evaluation->validate()->count(), 'A quality above five is refused.');
 
     $evaluation->set('quality', 4);
+    $this->assertSame(0, $evaluation->validate()->count(), 'An evaluation that reports no issue is accepted.');
+
     $evaluation->set('issues', ['accuracy', 'other']);
     $this->assertSame(0, $evaluation->validate()->count());
 
@@ -177,6 +183,7 @@ class AiEditorialFeedbackTest extends AiEditorialSessionKernelTestBase {
         'type' => $type,
         'session' => $session->id(),
         'message' => $row->id(),
+        'target_id' => $row->get('message_id')->value,
         'uid' => $author->id(),
       ] + $values);
   }

@@ -136,26 +136,31 @@ interface AiEditorialSessionInterface extends ContentEntityInterface, EntityChan
    *   The row of the conversation the feedback is on.
    * @param string $type
    *   The kind of feedback, 'message' or 'draft'.
+   * @param string $target
+   *   The id of the message for a rating, the id of the save call for an
+   *   evaluation.
    * @param int|null $uid
    *   The user who gave it. NULL takes the account that asks.
    *
    * @return \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface|null
    *   The feedback, or NULL when that user has given none.
    */
-  public function ownFeedback(NeuronMessageInterface $row, string $type, ?int $uid = NULL): ?AiEditorialFeedbackInterface;
+  public function ownFeedback(NeuronMessageInterface $row, string $type, string $target, ?int $uid = NULL): ?AiEditorialFeedbackInterface;
 
   /**
    * Stores the feedback of the account that asks on one row.
    *
-   * A user gives one feedback of each kind per row, so a second call edits
-   * the entry they already have. The values of the call replace every
-   * field of it. When two calls arrive together, one entry remains and it
-   * holds the values of the call that saved last.
+   * A user has one feedback of each kind per target, so a second call
+   * edits the entry they already have. When two calls arrive together,
+   * one entry remains, with the values of the call that saved last.
    *
    * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
    *   The row of the conversation the feedback is on.
    * @param string $type
    *   The kind of feedback, 'message' or 'draft'.
+   * @param string $target
+   *   The id of the message for a rating, the id of the save call for an
+   *   evaluation.
    * @param array $values
    *   The field values, by field name. A field the array leaves out is
    *   cleared, and a key that is not a field of the feedback is ignored.
@@ -166,7 +171,7 @@ interface AiEditorialSessionInterface extends ContentEntityInterface, EntityChan
    * @throws \Drupal\oe_ai_assistant\Exception\FeedbackValidationException
    *   When a field refuses one of the values.
    */
-  public function saveFeedback(NeuronMessageInterface $row, string $type, array $values): AiEditorialFeedbackInterface;
+  public function saveFeedback(NeuronMessageInterface $row, string $type, string $target, array $values): AiEditorialFeedbackInterface;
 
   /**
    * Removes every feedback given in this session.

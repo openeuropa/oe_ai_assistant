@@ -490,14 +490,18 @@ class DraftingPlugin extends AiAssistantPluginBase {
       // type has no computed date property, unlike 'datetime'); exposed in
       // RFC 3339 so clients can render local timestamps.
       $at = date('c', (int) $row->get('created')->value);
-      $uuid = (string) $row->uuid();
-      $onRow = $feedback[$uuid] ?? [];
+      // The id of a row is the one the model's stream announced for that
+      // message, which is also the id a live reply carries in the
+      // browser. A row the client has to address holds the same id
+      // whether it was streamed or reloaded.
+      $messageId = (string) $row->get('message_id')->value;
+      $onRow = $feedback[$messageId] ?? [];
 
       // Neuron stores a tool result under the user role. The editor reads
       // the model's action instead.
       $toolCalls = $this->toolCallsOf($row, $settled, $waiting, $session);
       if ($toolCalls !== []) {
-        $item = ['id' => $uuid, 'role' => 'assistant', 'at' => $at, 'toolCalls' => $toolCalls];
+        $item = ['id' => $messageId, 'role' => 'assistant', 'at' => $at, 'toolCalls' => $toolCalls];
         if ($onRow !== []) {
           $item['feedback'] = $onRow;
         }
@@ -515,7 +519,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
       if ($content === '') {
         continue;
       }
-      $item = ['id' => $uuid, 'role' => $role, 'content' => $content, 'at' => $at];
+      $item = ['id' => $messageId, 'role' => $role, 'content' => $content, 'at' => $at];
       $uid = (int) $row->getOwnerId();
       if ($role === 'user' && isset($authors[$uid])) {
         $item['userId'] = (string) $uid;
@@ -546,16 +550,17 @@ class DraftingPlugin extends AiAssistantPluginBase {
     $body = $this->decodeJsonBody($request);
     $session = $this->loadDraftingSession($body);
     $type = (string) $body['type'];
-    $row = $this->feedbackTarget($session, (string) $body['messageId'], $type);
+    $row = $this->feedbackTarget($session, $body, $type);
+    $target = $this->feedbackTargetId($row, $body, $type);
 
     try {
-      $feedback = $session->saveFeedback($row, $type, $body);
+      $feedback = $session->saveFeedback($row, $type, $target, $body);
     }
     catch (FeedbackValidationException $e) {
       throw new ActionException('invalid_request', (string) $e->getViolations()->get(0)->getMessage(), 400);
     }
 
-    return $this->feedbackItem($feedback);
+    return $this->feedbackItem($feedback, $row);
   }
 
   /**
@@ -571,9 +576,10 @@ class DraftingPlugin extends AiAssistantPluginBase {
     $body = $this->decodeJsonBody($request);
     $session = $this->loadDraftingSession($body);
     $type = (string) $body['type'];
-    $row = $this->feedbackTarget($session, (string) $body['messageId'], $type);
+    $row = $this->feedbackTarget($session, $body, $type);
+    $target = $this->feedbackTargetId($row, $body, $type);
 
-    $feedback = $session->ownFeedback($row, $type);
+    $feedback = $session->ownFeedback($row, $type, $target);
     // A second delete, or a delete of feedback this user never gave, asks
     // for the state we are already in. Report that nothing was removed
     // rather than failing the request.
@@ -606,37 +612,128 @@ class DraftingPlugin extends AiAssistantPluginBase {
   /**
    * Reads the conversation row a feedback is given on.
    *
-   * The row has to be in the editor's thread in this session, and it has to
-   * take the kind of feedback asked for. A 'message' feedback goes on an
-   * assistant reply, a 'draft' feedback on a tool result that saved a draft.
+   * Each kind of feedback names its row the way the browser knows it. A
+   * thumb answers a reply, which the stream announces under the id the
+   * row is stored with. An evaluation answers a draft, and the row that
+   * saved it answered a call the card holds, so the call names it.
    *
    * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
    *   The session the row must belong to.
-   * @param string $messageUuid
-   *   The UUID of the row, as get-messages returns it.
+   * @param array $body
+   *   The request body, carrying a messageId or a toolCallId.
    * @param string $type
    *   The kind of feedback, 'message' or 'draft'.
    *
    * @return \Drupal\ai_neuron\Entity\NeuronMessageInterface
    *   The row.
    */
-  private function feedbackTarget(ContentCreationSessionInterface $session, string $messageUuid, string $type): NeuronMessageInterface {
-    $rows = $this->entityTypeManager->getStorage('neuron_message')
-      ->loadByProperties([
-        'uuid' => $messageUuid,
-        'oe_ai_session' => $session->id(),
-        'thread_id' => $session->editorialThread(),
-      ]);
-    $row = reset($rows);
-    if (!$row instanceof NeuronMessageInterface) {
+  private function feedbackTarget(ContentCreationSessionInterface $session, array $body, string $type): NeuronMessageInterface {
+    $row = $type === 'draft'
+      ? $this->rowOfSaveCall($session, (string) ($body['toolCallId'] ?? ''))
+      : $this->rowOfMessage($session, (string) ($body['messageId'] ?? ''));
+
+    if ($row === NULL) {
       throw new ActionException('invalid_request', 'The message was not found in this session.', 404);
     }
-
     if (!$this->takesFeedback($row, $type)) {
       throw new ActionException('invalid_request', 'The message does not take this kind of feedback.', 400);
     }
 
     return $row;
+  }
+
+  /**
+   * Reads a row of the editor's thread by the id it is stored with.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
+   *   The session the row must belong to.
+   * @param string $messageId
+   *   The id of the message, as the stream announces it.
+   *
+   * @return \Drupal\ai_neuron\Entity\NeuronMessageInterface|null
+   *   The row, or NULL when the thread holds none with that id.
+   */
+  private function rowOfMessage(ContentCreationSessionInterface $session, string $messageId): ?NeuronMessageInterface {
+    $rows = $this->entityTypeManager->getStorage('neuron_message')
+      ->loadByProperties([
+        'message_id' => $messageId,
+        'oe_ai_session' => $session->id(),
+        'thread_id' => $session->editorialThread(),
+      ]);
+    $row = reset($rows);
+
+    return $row instanceof NeuronMessageInterface ? $row : NULL;
+  }
+
+  /**
+   * Reads the row that answered one save call.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
+   *   The session the row must belong to.
+   * @param string $toolCallId
+   *   The id of the call the editor's card holds.
+   *
+   * @return \Drupal\ai_neuron\Entity\NeuronMessageInterface|null
+   *   The row, or NULL when no row of the thread answered that call.
+   */
+  private function rowOfSaveCall(ContentCreationSessionInterface $session, string $toolCallId): ?NeuronMessageInterface {
+    if ($toolCallId === '') {
+      return NULL;
+    }
+    foreach ($session->conversationThread($session->editorialThread()) as $row) {
+      // A step that saves two drafts answers both of its calls in one row.
+      if (in_array($toolCallId, $this->saveCallsOf($row), TRUE)) {
+        return $row;
+      }
+    }
+
+    return NULL;
+  }
+
+  /**
+   * The save calls a row answered.
+   *
+   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
+   *   The row to read.
+   *
+   * @return array
+   *   The call ids, empty when the row answers no save call.
+   */
+  private function saveCallsOf(NeuronMessageInterface $row): array {
+    $meta = $row->getMeta() ?? [];
+    if (($meta['type'] ?? '') !== 'tool_call_result') {
+      return [];
+    }
+
+    $calls = [];
+    foreach ((array) ($meta['tools'] ?? []) as $tool) {
+      if (is_array($tool) && ($tool['name'] ?? '') === SaveDraftNeuronTool::TOOL_ID && isset($tool['callId'])) {
+        $calls[] = (string) $tool['callId'];
+      }
+    }
+
+    return $calls;
+  }
+
+  /**
+   * Returns the id a feedback of one kind is about.
+   *
+   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
+   *   The row the feedback is on.
+   * @param array $body
+   *   The decoded request body. An evaluation names its save call in
+   *   'toolCallId'.
+   * @param string $type
+   *   The kind of feedback, 'message' or 'draft'.
+   *
+   * @return string
+   *   The id of the message for a rating, the id of the save call for an
+   *   evaluation.
+   */
+  private function feedbackTargetId(NeuronMessageInterface $row, array $body, string $type): string {
+    return $type === 'draft'
+      ? (string) $body['toolCallId']
+      : (string) $row->get('message_id')->value;
   }
 
   /**
@@ -707,7 +804,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *   The session to read.
    *
    * @return array
-   *   The feedback items, grouped by the UUID of the row they are on.
+   *   The feedback items, grouped by the id of the message they are on.
    */
   private function feedbackByMessage(ContentCreationSessionInterface $session): array {
     // The feedback page admits an auditor and an administrator, and the
@@ -726,7 +823,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
       if ($row === NULL) {
         continue;
       }
-      $grouped[(string) $row->uuid()][] = $this->feedbackItem($entry);
+      $grouped[(string) $row->get('message_id')->value][] = $this->feedbackItem($entry, $row);
     }
 
     return $grouped;
@@ -737,15 +834,17 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *
    * @param \Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface $feedback
    *   The feedback to shape.
+   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
+   *   The message row the feedback was given on.
    *
    * @return array
    *   The item the API returns for one feedback.
    */
-  private function feedbackItem(AiEditorialFeedbackInterface $feedback): array {
+  private function feedbackItem(AiEditorialFeedbackInterface $feedback, NeuronMessageInterface $row): array {
     $item = [
       'id' => (string) $feedback->uuid(),
       'type' => $feedback->bundle(),
-      'messageId' => (string) $feedback->getMessage()?->uuid(),
+      'messageId' => (string) $row->get('message_id')->value,
       'userId' => (string) $feedback->getOwnerId(),
       'userName' => (string) ($feedback->getOwner()?->getDisplayName() ?? ''),
       'own' => (int) $feedback->getOwnerId() === (int) $this->currentUser->id(),
@@ -757,6 +856,11 @@ class DraftingPlugin extends AiAssistantPluginBase {
       $item['rating'] = (string) $feedback->get('rating')->value;
     }
     else {
+      // A row can answer two save calls, so the message id does not say
+      // which draft an evaluation is about. The item names the call, and
+      // the client files the evaluation under that id.
+      $item['toolCallId'] = (string) $feedback->get('target_id')->value;
+
       $quality = $feedback->get('quality')->value;
       if ($quality !== NULL) {
         $item['quality'] = (int) $quality;
@@ -800,13 +904,28 @@ class DraftingPlugin extends AiAssistantPluginBase {
     $meta = $row->getMeta() ?? [];
 
     if (($meta['type'] ?? '') === 'tool_call_result') {
-      return array_map(
-        fn (array $result): array => [
+      // getToolResults() drops the call id, and a draft evaluation is
+      // addressed by the call it answers. The ids come from the meta,
+      // filtered the way getToolResults() filters, so the two lists hold
+      // the same calls in the same order.
+      $settledTools = array_values(array_filter(
+        (array) ($meta['tools'] ?? []),
+        static fn ($tool): bool => is_array($tool) && isset($tool['name'], $tool['result']),
+      ));
+
+      $calls = [];
+      foreach ($row->getToolResults() as $index => $result) {
+        $call = [
           'function' => ['name' => $result['name']],
           'result' => $this->joinDraftToolResult($session, $result['name'], $result['result']),
-        ],
-        $row->getToolResults(),
-      );
+        ];
+        if (isset($settledTools[$index]['callId'])) {
+          $call['callId'] = (string) $settledTools[$index]['callId'];
+        }
+        $calls[] = $call;
+      }
+
+      return $calls;
     }
 
     if (($meta['type'] ?? '') !== 'tool_call') {

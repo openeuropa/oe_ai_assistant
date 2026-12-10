@@ -10,6 +10,7 @@
 
 import { getConfig } from "@/config";
 import { apiFetch } from "./csrf-token";
+import type { components } from "./schema";
 
 /** A tool call stored on a transcript message (OpenAI render shape). */
 export interface SessionToolCall {
@@ -26,6 +27,12 @@ export interface SessionToolCall {
 
 /** A single user-visible transcript entry from get-messages. */
 export interface SessionMessage {
+  /**
+   * UUID of the stored row, which feedback is saved against. The drafting
+   * plugin sets it on every item; a plugin that collects no feedback uses
+   * the base implementation, which sets none.
+   */
+  id?: string;
   role: string;
   /** Message text; present on user and assistant items only. */
   content?: string;
@@ -36,6 +43,8 @@ export interface SessionMessage {
   toolCalls?: SessionToolCall[];
   /** RFC 3339 creation timestamp of the entry. */
   at?: string;
+  /** The feedback on this message the current user may see. */
+  feedback?: components["schemas"]["DraftingFeedback"][];
 }
 
 /**

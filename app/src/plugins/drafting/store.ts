@@ -6,6 +6,7 @@
  * side against the editorial session, so nothing here is persisted.
  */
 
+import type { SessionMessage } from "@/api/session-messages";
 import type { PluginSliceConfig } from "@/store/plugin-slice-config";
 import {
   getPluginState,
@@ -18,6 +19,7 @@ import type {
   DraftRunStatus,
   ParsedDraftResult,
 } from "./draft-result";
+import type { Feedback } from "./feedback";
 
 const PLUGIN_ID = "drafting";
 
@@ -80,6 +82,17 @@ export interface DraftingSliceState {
   isArtifactCollapsed: boolean;
   /** Version of the draft currently shown in the pane; null for none. */
   activeDraftVersion: string | null;
+  /**
+   * The feedback of the session, keyed by the id its kind is addressed
+   * by: a rating by the id of its message, an evaluation by the save
+   * call it is about. The thread holds both for a reply that streamed on
+   * this page as much as for one it loaded.
+   *
+   * The thread is seeded once and never rebuilt, so seedFeedback() puts
+   * the feedback of a loaded transcript here, and every later write lands
+   * here too.
+   */
+  feedback: Record<string, Feedback[]>;
 }
 
 export const draftingSliceConfig: PluginSliceConfig<DraftingSliceState> = {
@@ -91,6 +104,7 @@ export const draftingSliceConfig: PluginSliceConfig<DraftingSliceState> = {
     selections: {},
     isArtifactCollapsed: false,
     activeDraftVersion: null,
+    feedback: {},
   },
   // Nothing is persisted client side. Confirmed selections are rehydrated
   // from the backend on mount, and the conversation lives server side.
@@ -114,6 +128,34 @@ export function getDraftingState(): DraftingSliceState {
 /** Typed setter for mutations. */
 export function setDraftingState(partial: Partial<DraftingSliceState>): void {
   setPluginState(PLUGIN_ID, partial as Record<string, unknown>);
+}
+
+/** Reads the feedback filed under one target id. */
+export function useMessageFeedback(target: string | undefined): Feedback[] {
+  const feedback = useDraftingSlice().feedback;
+
+  return target === undefined ? [] : (feedback[target] ?? []);
+}
+
+/** Replaces the feedback filed under one target id. */
+export function setMessageFeedback(target: string, entries: Feedback[]): void {
+  const current = getDraftingState().feedback;
+  setDraftingState({ feedback: { ...current, [target]: entries } });
+}
+
+/** Moves the feedback of a loaded transcript into the store. */
+export function seedFeedback(messages: SessionMessage[]): void {
+  const feedback: Record<string, Feedback[]> = {};
+  for (const message of messages) {
+    for (const entry of message.feedback ?? []) {
+      // File an evaluation under the tool call that saved the draft, and
+      // a rating under the message it was given on. The controls look the
+      // entries up under the same ids.
+      const target = entry.toolCallId ?? entry.messageId;
+      feedback[target] = [...(feedback[target] ?? []), entry];
+    }
+  }
+  setDraftingState({ feedback });
 }
 
 /** Reads the confirmed selection for a composer panel. */

@@ -586,7 +586,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
     $this->assertSame(
       [
         [
-          'id' => $userRow->uuid(),
+          'id' => $userRow->get('message_id')->value,
           'role' => 'user',
           'content' => 'Draft a news article.',
           'at' => date('c', (int) $userRow->get('created')->value),
@@ -594,7 +594,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
           'userName' => $user->getDisplayName(),
         ],
         [
-          'id' => $assistantRow->uuid(),
+          'id' => $assistantRow->get('message_id')->value,
           'role' => 'assistant',
           'content' => 'Here is a draft.',
           'at' => date('c', (int) $assistantRow->get('created')->value),

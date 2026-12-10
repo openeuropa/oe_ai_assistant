@@ -278,15 +278,16 @@ class AiEditorialSession extends ContentEntityBase implements AiEditorialSession
   /**
    * {@inheritdoc}
    */
-  public function ownFeedback(NeuronMessageInterface $row, string $type, ?int $uid = NULL): ?AiEditorialFeedbackInterface {
+  public function ownFeedback(NeuronMessageInterface $row, string $type, string $target, ?int $uid = NULL): ?AiEditorialFeedbackInterface {
     $found = $this->feedbackStorage()->loadByProperties([
       'type' => $type,
       'session' => $this->id(),
       'message' => $row->id(),
+      'target_id' => $target,
       'uid' => $uid ?? \Drupal::currentUser()->id(),
     ]);
-    // The unique key of the base table allows one entry per user, kind and
-    // row, so the first match is the only one.
+    // The base table has a unique key on kind, target and user, so this
+    // query matches at most one entry.
     $feedback = reset($found);
 
     return $feedback instanceof AiEditorialFeedbackInterface ? $feedback : NULL;
@@ -295,9 +296,9 @@ class AiEditorialSession extends ContentEntityBase implements AiEditorialSession
   /**
    * {@inheritdoc}
    */
-  public function saveFeedback(NeuronMessageInterface $row, string $type, array $values): AiEditorialFeedbackInterface {
+  public function saveFeedback(NeuronMessageInterface $row, string $type, string $target, array $values): AiEditorialFeedbackInterface {
     try {
-      return $this->writeFeedback($row, $type, $values);
+      return $this->writeFeedback($row, $type, $target, $values);
     }
     catch (EntityStorageException $e) {
       if (!$e->getPrevious() instanceof IntegrityConstraintViolationException) {
@@ -306,7 +307,7 @@ class AiEditorialSession extends ContentEntityBase implements AiEditorialSession
       // Our insert hit the unique key, so a request that arrived with ours
       // saved its feedback first. Calling writeFeedback() again finds that
       // entry and stores our values on it, so the later post wins.
-      return $this->writeFeedback($row, $type, $values);
+      return $this->writeFeedback($row, $type, $target, $values);
     }
   }
 
@@ -326,11 +327,12 @@ class AiEditorialSession extends ContentEntityBase implements AiEditorialSession
    * @throws \Drupal\Core\Entity\EntityStorageException
    *   When the storage refuses the save, a unique key violation included.
    */
-  private function writeFeedback(NeuronMessageInterface $row, string $type, array $values): AiEditorialFeedbackInterface {
-    $feedback = $this->ownFeedback($row, $type) ?? $this->feedbackStorage()->create([
+  private function writeFeedback(NeuronMessageInterface $row, string $type, string $target, array $values): AiEditorialFeedbackInterface {
+    $feedback = $this->ownFeedback($row, $type, $target) ?? $this->feedbackStorage()->create([
       'type' => $type,
       'session' => $this->id(),
       'message' => $row->id(),
+      'target_id' => $target,
       'uid' => \Drupal::currentUser()->id(),
     ]);
     assert($feedback instanceof AiEditorialFeedbackInterface);

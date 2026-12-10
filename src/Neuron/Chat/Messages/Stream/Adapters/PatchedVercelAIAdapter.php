@@ -10,7 +10,13 @@ use NeuronAI\Tools\ToolCall;
 use NeuronAI\Workflow\Streaming\ProtocolEvent;
 
 /**
- * Neuron's Vercel adapter, with two protocol gaps closed.
+ * Neuron's Vercel adapter, with three protocol gaps closed.
+ *
+ * The protocol opens every message with start and the id of that message.
+ * Neuron sends it once per run, so a turn that answers in two messages,
+ * one that calls a tool and one that replies, streams both under the id
+ * of the first. A client that keeps the id then holds the wrong one for
+ * the reply, which is the id feedback is stored against.
  *
  * The protocol opens a call's input with tool-input-start, streams it with
  * tool-input-delta and closes it with tool-input-available. Neuron sends the
@@ -24,8 +30,9 @@ use NeuronAI\Workflow\Streaming\ProtocolEvent;
  * call reaches the thread with no result on it, so it reads as one still
  * waiting for its answer.
  *
- * @todo Remove once Neuron closes the input of a locally executed call and
- *   answers a rejected one in a frame the reader understands.
+ * @todo Remove once Neuron opens every message of a run, closes the input
+ *   of a locally executed call and answers a rejected one in a frame the
+ *   reader understands.
  */
 final class PatchedVercelAIAdapter extends VercelAIAdapter {
 
@@ -35,6 +42,32 @@ final class PatchedVercelAIAdapter extends VercelAIAdapter {
    * @var array<string, bool>
    */
   private array $inputsClosed = [];
+
+  /**
+   * {@inheritdoc}
+   *
+   * The parent opens the first message of a run and never another, so a
+   * chunk that names a different message opens one here.
+   */
+  protected function startMessage(?string $messageId = NULL): iterable {
+    if ($messageId === NULL || $messageId === $this->messageId) {
+      yield from parent::startMessage($messageId);
+
+      return;
+    }
+
+    // The previous message leaves its text part open, and the parent closes
+    // it only on the next chunk. That text-end would then arrive after the
+    // start frame below, inside the message opening here.
+    yield from $this->closeParts();
+
+    // The next chunk of this message goes through the parent, which opens a
+    // message while started is false. A second start under the same id
+    // makes the client drop the open text part.
+    $this->started = TRUE;
+    $this->messageId = $messageId;
+    yield new ProtocolEvent('start', ['messageId' => $messageId]);
+  }
 
   /**
    * {@inheritdoc}
