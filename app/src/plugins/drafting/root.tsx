@@ -11,7 +11,13 @@
  */
 
 import { AssistantRuntimeProvider, useAuiState } from "@assistant-ui/react";
-import { FileText, LayoutTemplate, Loader2, Megaphone } from "lucide-react";
+import {
+  FileText,
+  LayoutTemplate,
+  Loader2,
+  Megaphone,
+  TriangleAlert,
+} from "lucide-react";
 import { type ReactNode, useCallback } from "react";
 import { CardSelectPane } from "@/components/ui/card-select-pane";
 import type { PaneTabItem } from "@/components/ui/pane-tabs";
@@ -201,6 +207,13 @@ function DraftingChat() {
       title: "Context documents",
       summary: documents.isLoading ? (
         "Loading"
+      ) : documents.failedCount > 0 ? (
+        <span className="inline-flex items-center gap-1 text-amber-700">
+          <TriangleAlert size={12} aria-hidden="true" className="shrink-0" />
+          {documents.count} {documents.count === 1 ? "document" : "documents"}
+          {" · "}
+          {documents.failedCount} failed
+        </span>
       ) : documents.processingCount > 0 ? (
         // The pipeline still owns some documents: say so even while the
         // pane is closed.
@@ -283,27 +296,28 @@ function DraftingChat() {
         {/* Feed the session header with the chat participants. */}
         <ParticipantsReporter />
 
-        <div className="flex min-h-0 flex-1">
-          {/* Left panel: chat, always flexing into the width the pane
+        <div className="@container/workspace flex min-h-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto @min-[900px]/workspace:flex-row">
+            {/* Left panel: chat, always flexing into the width the pane
             leaves free; the thread centers its own content. The faint
             gray well makes the white composer and cards stand out. */}
-          <div className="flex min-h-0 flex-1 flex-col bg-gray-50">
-            <DraftingThread tabs={tabs} />
-          </div>
+            <div className="flex min-h-80 min-w-0 flex-1 flex-col bg-gray-50 @min-[900px]/workspace:min-h-0">
+              <DraftingThread tabs={tabs} />
+            </div>
 
-          {/* Middle panel appears once the session holds a draft. While the
+            {/* Middle panel appears once the session holds a draft. While the
             run writes the next one the pane still holds the previous draft,
             which the editor must not read as the current one, so the busy
             surface covers it until the new draft lands. */}
-          {hasFields && (
-            <SessionArtifactPane>
-              <div className="relative flex min-h-0 flex-1 flex-col">
-                {renderArtifact()}
-                {isDrafting && <PaneBusyOverlay />}
-              </div>
-            </SessionArtifactPane>
-          )}
-
+            {hasFields && (
+              <SessionArtifactPane>
+                <div className="relative flex min-h-0 flex-1 flex-col">
+                  {renderArtifact()}
+                  {isDrafting && <PaneBusyOverlay />}
+                </div>
+              </SessionArtifactPane>
+            )}
+          </div>
           {/* Right edge: the always-present draft rail driving the pane. */}
           <DraftRail />
         </div>

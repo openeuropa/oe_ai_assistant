@@ -486,85 +486,94 @@ export function FullDraftingPreview() {
       <DraftContentToolUI />
       <EditorialEventToolUI />
 
-      <div className="flex min-h-0 flex-1 bg-white">
-        {/* Left panel: chat in the faint gray well, as in the root. */}
-        <div className="flex min-h-0 flex-1 flex-col bg-gray-50">
-          <DraftingThread
-            tabs={[
-              {
-                id: "tone",
-                icon: <Megaphone size={20} />,
-                title: "Tone",
-                summary: toneLabel,
-                render: (close) => (
-                  <CardSelectPane
-                    icon={<Megaphone size={18} />}
-                    title="Tone"
-                    description="Save the selected tone before drafting to apply it."
-                    options={toneOptions}
-                    value={toneId}
-                    onChange={setToneId}
-                    onSave={async () => close()}
-                    onCancel={close}
-                    hasChanges={toneId !== defaultToneId}
-                  />
-                ),
-              },
-              {
-                id: "documents",
-                icon: <FileText size={20} />,
-                title: "Documents",
-                summary: `${documents.count} documents`,
-                render: (close) => (
-                  <DocumentsPanel
-                    selected={documents.selected}
-                    uploads={documents.uploads}
-                    onRemove={documents.removeDocument}
-                    onUpload={documents.uploadFiles}
-                    onDismissUpload={documents.dismissUpload}
-                    onClose={close}
-                  />
-                ),
-              },
-              {
-                id: "templates",
-                icon: <LayoutTemplate size={20} />,
-                title: "Templates",
-                summary: template.selectedLabel ?? "Not set",
-                render: (close) => (
-                  <CardSelectPane
-                    icon={<LayoutTemplate size={18} />}
-                    title="Template"
-                    description="Select the structure the generated draft should follow."
-                    options={template.options}
-                    value={template.value}
-                    onChange={template.updateValue}
-                    onSave={async () => close()}
-                    onCancel={() => {
-                      template.discardChanges();
-                      close();
-                    }}
-                    hasChanges={template.hasChanges}
-                  />
-                ),
-              },
-            ]}
-          />
-        </div>
-
-        {/* Middle panel: artifact pane with the open draft. The seeded
-            transcript always carries drafts, so the rail can restore it. */}
-        {hasArtifact && activeDraftVersion !== null && (
-          <ArtifactPane canCollapse>
-            <DraftPreview
-              sessionId="dev-session"
-              versionId={activeDraftVersion}
-              createdAt={null}
-              isSaved={false}
-              onSave={() => {}}
+      {/* The workspace container and the pane row mirror the plugin root:
+          the pane reads its width share, its border and its splitter from
+          container queries, which only resolve inside a container named
+          workspace. */}
+      <div className="@container/workspace flex min-h-0 flex-1 bg-white">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto @min-[900px]/workspace:flex-row">
+          {/* Left panel: chat in the faint gray well, as in the root. */}
+          <div className="flex min-h-80 min-w-0 flex-1 flex-col bg-gray-50 @min-[900px]/workspace:min-h-0">
+            <DraftingThread
+              tabs={[
+                {
+                  id: "tone",
+                  icon: <Megaphone size={20} />,
+                  title: "Tone",
+                  summary: toneLabel,
+                  render: (close) => (
+                    <CardSelectPane
+                      icon={<Megaphone size={18} />}
+                      title="Tone"
+                      description="Save the selected tone before drafting to apply it."
+                      options={toneOptions}
+                      value={toneId}
+                      onChange={setToneId}
+                      onSave={async () => close()}
+                      onCancel={close}
+                      hasChanges={toneId !== defaultToneId}
+                    />
+                  ),
+                },
+                {
+                  id: "documents",
+                  icon: <FileText size={20} />,
+                  title: "Documents",
+                  summary: `${documents.count} documents`,
+                  render: (close) => (
+                    <DocumentsPanel
+                      selected={documents.selected}
+                      extensions={documents.extensions}
+                      uploads={documents.uploads}
+                      onRemove={documents.removeDocument}
+                      onRetry={documents.retryDocument}
+                      onUpload={documents.uploadFiles}
+                      onDismissUpload={documents.dismissUpload}
+                      onClose={close}
+                    />
+                  ),
+                },
+                {
+                  id: "templates",
+                  icon: <LayoutTemplate size={20} />,
+                  title: "Templates",
+                  summary: template.selectedLabel ?? "Not set",
+                  render: (close) => (
+                    <CardSelectPane
+                      icon={<LayoutTemplate size={18} />}
+                      title="Template"
+                      description="Select the structure the generated draft should follow."
+                      options={template.options}
+                      value={template.value}
+                      onChange={template.updateValue}
+                      onSave={async () => close()}
+                      onCancel={() => {
+                        template.discardChanges();
+                        close();
+                      }}
+                      hasChanges={template.hasChanges}
+                    />
+                  ),
+                },
+              ]}
             />
-          </ArtifactPane>
-        )}
+          </div>
+
+          {/* Middle panel: artifact pane with the open draft. The seeded
+              transcript always carries drafts, so the rail can restore
+              it. */}
+          {hasArtifact && activeDraftVersion !== null && (
+            <ArtifactPane canCollapse>
+              <DraftPreview
+                sessionId="dev-session"
+                versionId={activeDraftVersion}
+                createdAt={null}
+                isSaved={false}
+                onSave={() => {}}
+              />
+            </ArtifactPane>
+          )}
+        </div>
 
         {/* Right edge: the always-present draft rail. */}
         <DraftRail />

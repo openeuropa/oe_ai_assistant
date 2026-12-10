@@ -160,7 +160,7 @@ export const JustStarted: Story = {
   render: () => (
     <Frame>
       <DraftCard
-        version={2}
+        version="2.0"
         context={fullContext}
         groups={newsGroups(["pending", "pending", "pending"])}
         status="running"
@@ -177,7 +177,7 @@ export const Drafting: Story = {
   render: () => (
     <Frame>
       <DraftCard
-        version={2}
+        version="2.0"
         context={fullContext}
         groups={newsGroups(["drafted", "drafting", "pending"])}
         status="running"
@@ -194,7 +194,7 @@ export const Drafted: Story = {
   render: () => (
     <Frame>
       <DraftCard
-        version={2}
+        version="2.0"
         context={fullContext}
         groups={newsGroups(["drafted", "drafted", "drafted"])}
         status="drafted"
@@ -211,7 +211,7 @@ export const Saved: Story = {
   render: () => (
     <Frame>
       <DraftCard
-        version={2}
+        version="2.0"
         context={fullContext}
         groups={newsGroups(["drafted", "drafted", "drafted"])}
         status="drafted"
@@ -233,7 +233,7 @@ export const GroupFailed: Story = {
   render: () => (
     <Frame>
       <DraftCard
-        version={2}
+        version="2.0"
         context={fullContext}
         groups={newsGroups(["drafted", "failed", "pending"], schemaError)}
         status="failed"
@@ -255,7 +255,7 @@ export const RunFailed: Story = {
   render: () => (
     <Frame>
       <DraftCard
-        version={2}
+        version="2.0"
         context={plainContext}
         groups={[]}
         status="failed"
@@ -273,7 +273,7 @@ export const SingleGroup: Story = {
   render: () => (
     <Frame>
       <DraftCard
-        version={1}
+        version="1.0"
         context={plainContext}
         groups={[
           { id: "main_fields", label: "Main fields", status: "drafted" },
@@ -292,7 +292,7 @@ export const ManyGroups: Story = {
   render: () => (
     <Frame>
       <DraftCard
-        version={1}
+        version="1.0"
         context={plainContext}
         groups={[
           { id: "main_fields", label: "Main fields", status: "drafted" },
@@ -325,7 +325,7 @@ export const NoContext: Story = {
   render: () => (
     <Frame>
       <DraftCard
-        version={1}
+        version="1.0"
         context={{ tone: null, template: null, documents: [] }}
         groups={newsGroups(["drafted", "drafting", "pending"])}
         status="running"
@@ -342,7 +342,7 @@ export const LegacyDraft: Story = {
   render: () => (
     <Frame>
       <DraftCard
-        version={null}
+        version="1.0"
         context={plainContext}
         groups={[]}
         status="drafted"
@@ -365,7 +365,7 @@ export const FileNameDocuments: Story = {
   render: () => (
     <NarrowFrame>
       <DraftCard
-        version={2}
+        version="2.0"
         context={fileNameContext}
         groups={newsGroups(["drafted", "drafted", "drafted"])}
         status="drafted"

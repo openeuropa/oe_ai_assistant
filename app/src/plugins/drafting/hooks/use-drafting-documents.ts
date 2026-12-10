@@ -336,6 +336,9 @@ export function useDraftingDocuments(
     selected,
     uploads,
     count: selected.length,
+    failedCount:
+      selected.filter((document) => document.status === "error").length +
+      uploads.filter((upload) => upload.status === "error").length,
     processingCount: countUnsettled(selected),
     isSaving,
     isLoading,
