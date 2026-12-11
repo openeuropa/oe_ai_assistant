@@ -1,0 +1,102 @@
+langcode: en
+status: true
+dependencies:
+  enforced:
+    module:
+      - oe_ai_assistant_content_review
+id: accessibility
+label: Accessibility
+record_type: internal
+entity_type: node
+bundles: {  }
+schedule_enabled: false
+schedule_interval: 86400
+criteria:
+  -
+    label: Accessibility
+    short_description: 'WCAG 2.1 AA'
+    acronym: AC
+    badge_color: '#059669'
+    plugin_id: neuron_agent
+    pass_threshold: 80
+    warn_threshold: 60
+    configuration:
+      agent_id: content_review
+      prompt_template: |-
+        Check the content against WCAG 2.1 level AA, limited to what an editor controls: the text of the fields you are given. Ignore the theme, navigation and page layout, and anything you cannot see in the fields (colour contrast, focus order, rendered styling). Report only problems you can quote.
+
+        1. Headings: body headings start at h2 (the page title is the h1) and never skip a level going down (h2 then h3, not h2 then h4). Each heading is short and says what its section is about. Flag empty headings, headings used only to make text big, bold or ALL CAPS paragraphs that act as headings, and headings inside table cells.
+        2. Links: the link text alone says where the link goes (WCAG 2.4.4). Flag generic text such as "click here", "read more", "here", "more", "this link" (and the same words in the content's language), bare URLs as link text, empty links, and the same text used for different destinations. A link to a file says its type and size (for example "Annual report (PDF, 2 MB)"); a link that opens a new window says so.
+        3. Images: an informative <img> has alt text that gives the information the image carries, in a sentence or less. Flag missing alt, alt that is a file name or a placeholder ("image", "photo", "picture"), alt that starts with "image of", and alt longer than about 150 characters (move the detail to a caption or the text). A decorative image has empty alt (alt=""). Text must not exist only inside an image. For media embeds whose alt you cannot see (such as <drupal-media>), do not guess.
+        4. Audio and video: an embedded video or audio needs captions or a transcript. When the surrounding text does not mention either, recommend one.
+        5. Lists: steps in order use an ordered list; a set of items uses an unordered list. Flag lists made with line breaks, dashes, asterisks or typed numbers.
+        6. Tables: data tables have header cells (<th>), and complex ones a caption. Tables are not used for layout.
+        7. Quotations and emphasis: <blockquote> is only for quotations, not for indenting or highlighting. No long passages in ALL CAPS. Emoji and symbols do not carry meaning on their own.
+        8. Plain language: short sentences (aim for under 25 words), active voice, common words. Abbreviations and jargon are explained on first use. Numbers, units and dates are written so they cannot be misread. This goes beyond level AA, so it is never blocking.
+        9. Sensory characteristics: instructions do not rely only on colour, shape, size, position or sound ("press the green button", "see the box on the right").
+        10. Language of parts: a phrase in another language than the page is marked with a lang attribute or explained.
+
+        Severity: an issue is blocking when a screen reader or keyboard user loses information or cannot act: an informative image with no usable alt, a link with no text or purpose, a data table without headers, an instruction that relies only on colour. Other issues are minor.
+
+        Score with these bands, then pick the exact score inside the band:
+        - 90-100: no blocking issues and at most two minor ones.
+        - 70-89: no blocking issues, several minor ones.
+        - 40-69: one blocking issue.
+        - 0-39: two or more blocking issues.
+        Use severity "critical" when there is any blocking issue, "warning" for minor issues that still make the content harder to use, and "info" for polish only.
+      example_groups:
+        -
+          label: 'Link text (guideline 2)'
+          examples:
+            -
+              score: 100
+              text: '<p>Read the <a href="/parking-permits">parking permit rules</a> or download the <a href="/files/permit-form.pdf">permit application form (PDF, 300 KB)</a>.</p>'
+              explanation: 'Each link names its destination on its own, and the file link gives its format and size. Guideline 2: pass.'
+            -
+              score: 55
+              text: '<p>Parking permits cost 40 euros a year. To apply, <a href="/parking-permits/apply">click here</a>.</p>'
+              explanation: '"Click here" gives the link no purpose when read out of context. Guideline 2: blocking, the only issue.'
+        -
+          label: 'Images (guideline 3)'
+          examples:
+            -
+              score: 100
+              text: '<p><img src="/files/footbridge-opening.jpg" alt="The mayor cuts the ribbon on the new footbridge"></p><p><img src="/files/divider.png" alt=""></p>'
+              explanation: 'The photo has alt text that says what it shows; the decorative divider has empty alt. Guideline 3: pass.'
+            -
+              score: 55
+              text: '<p><img src="/files/IMG_2031.jpg" alt="IMG_2031.jpg"></p><p>The new footbridge opened on Monday.</p>'
+              explanation: 'The alt text is a file name, so screen reader users do not learn what the photo shows. Guideline 3: blocking, the only issue.'
+        -
+          label: 'Headings (guideline 1)'
+          examples:
+            -
+              score: 100
+              text: '<h2>Install the app</h2><p>Download the installer.</p><h3>System requirements</h3><p>8 GB of memory.</p><h2>Sign in</h2>'
+              explanation: 'Headings start at h2, go down one level at a time and name their section. Guideline 1: pass.'
+            -
+              score: 92
+              text: '<h2>Install the app</h2><p>Download the installer.</p><h4>System requirements</h4><p>8 GB of memory.</p><h2>Sign in</h2>'
+              explanation: 'The h4 skips a level after the h2. Nothing is lost, so it is minor. Guideline 1: minor, the only issue.'
+        -
+          label: 'Lists and steps (guideline 5)'
+          examples:
+            -
+              score: 100
+              text: '<ol><li>Open Settings.</li><li>Select Account.</li><li>Choose Change password.</li></ol>'
+              explanation: 'Steps in order are an ordered list, so screen readers announce the count and each position. Guideline 5: pass.'
+            -
+              score: 92
+              text: '<p>1. Open Settings. 2. Select Account. 3. Choose Change password.</p>'
+              explanation: 'Typed numbers in one paragraph instead of an ordered list; the steps are still clear. Guideline 5: minor, the only issue.'
+        -
+          label: 'Weighing several issues (all guidelines)'
+          examples:
+            -
+              score: 78
+              text: '<p><strong>Opening hours</strong></p><p>The library is open from 9:00 to 20:00 on weekdays and from 10:00 to 14:00 on Saturdays, except on public holidays, when every branch stays closed.</p><p>BRING YOUR LIBRARY CARD.</p>'
+              explanation: 'A bold paragraph acts as a heading, a sentence is long, a line is in capitals. Guidelines 1, 7, 8: minor, none blocking.'
+            -
+              score: 30
+              text: '<p><img src="/files/sales-q3-chart.png"></p><p>Sales grew in every region in the third quarter. <a href="/reports/q3">Read more</a>.</p>'
+              explanation: 'The chart has no alt text and "Read more" gives the link no purpose. Guidelines 2 and 3: blocking, two issues.'

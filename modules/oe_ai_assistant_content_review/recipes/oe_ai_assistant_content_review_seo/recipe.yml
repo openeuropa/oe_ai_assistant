@@ -1,0 +1,7 @@
+name: 'Content review: SEO'
+description: 'Adds an SEO review rule that checks how well content is set up to rank in search results, on every content type. The content review agent of the editorial assistant runs it; edit the rule to fit your site.'
+type: AI
+install:
+  - oe_ai_assistant_content_review
+config:
+  strict: false
