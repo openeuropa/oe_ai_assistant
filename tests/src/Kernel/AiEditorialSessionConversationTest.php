@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\oe_ai_assistant\Kernel;
 
+use Drupal\oe_ai_assistant\Controller\SessionConversationHistoryController;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
 
@@ -91,6 +92,67 @@ class AiEditorialSessionConversationTest extends AiEditorialSessionKernelTestBas
     $this->assertSame([$editorThread, $runThread], array_keys($threads));
     $this->assertCount(1, $threads[$editorThread]);
     $this->assertCount(2, $threads[$runThread]);
+  }
+
+  /**
+   * Session totals count author interactions while retaining all token usage.
+   */
+  public function testHistoryCountsOnlyAuthorMessages(): void {
+    $owner = $this->createUser();
+    $collaborator = $this->createUser();
+    $session = $this->createSession($owner);
+    $other = $this->createSession($owner);
+    $editorThread = $session->editorialThread();
+    $runThread = 'group_drafter.run_1';
+
+    $this->assertSame(0, $session->authorMessageCount());
+
+    // Six author messages produce 24 stored rows on the editorial thread.
+    // Collaborators' messages count as well as the session owner's.
+    for ($turn = 1; $turn <= 6; $turn++) {
+      $this->createRow($session, $editorThread, [
+        'uid' => $turn % 2 === 0 ? $collaborator->id() : $owner->id(),
+        'turn' => $turn,
+      ]);
+      $this->createRow($session, $editorThread, [
+        'role' => 'assistant',
+        'turn' => $turn,
+        'meta' => json_encode(['type' => 'tool_call']),
+        'tokens_total' => 100,
+      ]);
+      // Neuron also stores tool results with the user role.
+      $this->createRow($session, $editorThread, [
+        'turn' => $turn,
+        'meta' => json_encode(['type' => 'tool_call_result']),
+      ]);
+      $this->createRow($session, $editorThread, [
+        'role' => 'assistant',
+        'turn' => $turn,
+        'tokens_total' => 200,
+      ]);
+    }
+    // Internal agents receive user messages too, but these are not chats
+    // authored by an editor. Their token usage still belongs to the session.
+    $this->createRow($session, $runThread, ['uid' => $owner->id()]);
+    $this->createRow($session, $runThread, [
+      'role' => 'assistant',
+      'tokens_total' => 300,
+    ]);
+    $this->createRow($other, $other->editorialThread(), [
+      'uid' => $owner->id(),
+      'tokens_total' => 999,
+    ]);
+
+    $controller = $this->container->get('class_resolver')
+      ->getInstanceFromDefinition(SessionConversationHistoryController::class);
+    $build = $controller->view($session);
+
+    $this->assertSame(6, $session->authorMessageCount());
+    $this->assertSame('6 messages in 2 conversations, 2100 tokens', (string) $build['totals']['#plain_text']);
+    $this->assertSame($editorThread . ' (24 stored messages, 1800 tokens)', (string) $build['history'][$editorThread]['title']['#value']);
+    $this->assertSame($runThread . ' (2 stored messages, 300 tokens)', (string) $build['history'][$runThread]['title']['#value']);
+    $this->assertCount(48, $build['history'][$editorThread]['table']['#rows']);
+    $this->assertCount(4, $build['history'][$runThread]['table']['#rows']);
   }
 
   /**

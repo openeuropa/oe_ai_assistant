@@ -54,6 +54,13 @@ interface AiEditorialSessionInterface extends ContentEntityInterface, EntityChan
   public function editorialThread(): string;
 
   /**
+   * Counts author chat messages, excluding tool results and internal prompts.
+   *
+   * Messages from every editor participating in the session are included.
+   */
+  public function authorMessageCount(): int;
+
+  /**
    * Returns the stored rows of one thread of this session.
    *
    * A caller that only reads one thread does not have to load and group

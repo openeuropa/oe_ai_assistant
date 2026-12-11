@@ -71,17 +71,15 @@ final class SessionConversationHistoryController extends ControllerBase {
       return $build;
     }
 
-    $messages = 0;
     $tokens = 0;
     foreach ($threads as $thread) {
-      $messages += count($thread);
       $tokens += $this->sumTokens($thread);
     }
     $build['totals'] = [
       '#type' => 'item',
       '#title' => $this->t('Session totals'),
       '#plain_text' => $this->t('@messages messages in @threads conversations, @tokens tokens', [
-        '@messages' => $messages,
+        '@messages' => $ai_editorial_session->authorMessageCount(),
         '@threads' => count($threads),
         '@tokens' => $tokens,
       ]),
@@ -145,7 +143,7 @@ final class SessionConversationHistoryController extends ControllerBase {
       'title' => [
         '#type' => 'html_tag',
         '#tag' => 'h4',
-        '#value' => $this->t('@thread (@count messages, @tokens tokens)', [
+        '#value' => $this->t('@thread (@count stored messages, @tokens tokens)', [
           '@thread' => $threadId,
           '@count' => count($messages),
           '@tokens' => $this->sumTokens($messages),
