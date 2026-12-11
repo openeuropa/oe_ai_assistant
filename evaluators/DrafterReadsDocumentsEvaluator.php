@@ -49,7 +49,7 @@ final class DrafterReadsDocumentsEvaluator extends EditorialSessionEvaluatorBase
    *   The draft's text under 'draft', and the drafters' tool names, one per
    *   line, under 'drafter_tools'.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): array {
     $input = $datasetItem['input'];
     [$session, $owner] = $this->createSession(template: 'news_with_paragraphs');
     $sessionId = (int) $session->id();
@@ -111,6 +111,11 @@ final class DrafterReadsDocumentsEvaluator extends EditorialSessionEvaluatorBase
 
   /**
    * Checks a drafter listed the session's documents and the draft uses one.
+   *
+   * @param mixed $output
+   *   The draft's text and the drafters' tool names, as run() returns them.
+   * @param array $datasetItem
+   *   The item that ran, with the criteria under 'expected_output'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     $expected = $datasetItem['expected_output'];

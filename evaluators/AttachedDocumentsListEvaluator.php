@@ -42,7 +42,7 @@ final class AttachedDocumentsListEvaluator extends EditorialSessionEvaluatorBase
    * @return array
    *   The turn of each checkpoint, in the order they ran.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): array {
     [$session, $owner] = $this->createSession();
     $sessionId = (int) $session->id();
     $files = $this->fixtureFiles();
@@ -77,6 +77,11 @@ final class AttachedDocumentsListEvaluator extends EditorialSessionEvaluatorBase
 
   /**
    * Checks that each checkpoint reads the session and lists its documents.
+   *
+   * @param mixed $output
+   *   The turn of each checkpoint, as run() returns them.
+   * @param array $datasetItem
+   *   The item that ran, naming the two fixtures under 'first' and 'second'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     [$listsFirstDocument, $listsBothDocuments, $listsOnlySecondDocument] = $output;

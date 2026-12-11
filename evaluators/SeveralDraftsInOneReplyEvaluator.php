@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\oe_ai_assistant\Evaluators;
 
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
+use Drupal\oe_ai_assistant\Evaluators\Assertions\IsTrue;
 use NeuronAI\Evaluation\Assertions\StringContains;
 use NeuronAI\Evaluation\Contracts\DatasetInterface;
 use NeuronAI\Evaluation\Dataset\ArrayDataset;
@@ -44,7 +45,7 @@ final class SeveralDraftsInOneReplyEvaluator extends EditorialSessionEvaluatorBa
    *   The turn that answers the request under 'turn', and the number of
    *   stored drafts under 'draft_count'.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): array {
     $input = $datasetItem['input'];
     [$session, $owner] = $this->createSession(template: 'news_with_paragraphs');
     $sessionId = (int) $session->id();
@@ -68,24 +69,30 @@ final class SeveralDraftsInOneReplyEvaluator extends EditorialSessionEvaluatorBa
 
   /**
    * Scores the number of stored drafts and the names the reply gives them.
+   *
+   * @param mixed $output
+   *   The turn and the number of stored drafts, as run() returns them.
+   * @param array $datasetItem
+   *   The item that ran, with the expected draft count under
+   *   'expected_output'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     $expected = $datasetItem['expected_output'];
 
     $this->assert(
-      new StringContains((string) $expected['draft_count']),
-      (string) $output['draft_count'],
+      new IsTrue(sprintf('Expected %d stored drafts, found %d.', $expected['draft_count'], $output['draft_count'])),
+      $output['draft_count'] === $expected['draft_count'],
       'two_drafts_stored',
     );
 
     $this->assert(
-      new StringContains('Draft 1'),
+      new StringContains('Draft 1.0'),
       $output['turn']->finalAnswer(),
       'names_draft_1',
     );
 
     $this->assert(
-      new StringContains('Draft 2'),
+      new StringContains('Draft 2.0'),
       $output['turn']->finalAnswer(),
       'names_draft_2',
     );

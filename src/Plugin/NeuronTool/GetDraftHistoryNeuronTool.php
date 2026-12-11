@@ -12,7 +12,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 /**
  * Lists the drafts generated in the session being served.
  *
- * Each entry carries the "Draft N" name the editor sees and the
+ * Each entry carries the "Draft N.m" name the editor sees and the
  * provenance snapshot stored at generation time. The session comes from the
  * turn, so the model cannot read another session's history.
  */

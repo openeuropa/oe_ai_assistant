@@ -8,6 +8,7 @@ use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
 use NeuronAI\Evaluation\Assertions\StringContains;
 use NeuronAI\Evaluation\Assertions\Trajectory\ToolWasCalled;
 use NeuronAI\Evaluation\Contracts\DatasetInterface;
+use NeuronAI\Evaluation\Conversation\Trajectory;
 use NeuronAI\Evaluation\Dataset\ArrayDataset;
 
 /**
@@ -48,7 +49,7 @@ final class DraftHistoryAnswerEvaluator extends EditorialSessionEvaluatorBase {
    * @return \NeuronAI\Evaluation\Conversation\Trajectory
    *   The turn that answers the question.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): Trajectory {
     $input = $datasetItem['input'];
     [$session, $owner] = $this->createSession(tone: $input['tone'], template: 'news_with_paragraphs');
     $sessionId = (int) $session->id();
@@ -77,6 +78,11 @@ final class DraftHistoryAnswerEvaluator extends EditorialSessionEvaluatorBase {
 
   /**
    * Scores the answer on the tool it called and on the tone it names.
+   *
+   * @param mixed $output
+   *   The turn that answers the question, as run() returns it.
+   * @param array $datasetItem
+   *   The item that ran, with the tone to name under 'expected_output'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     $expected = $datasetItem['expected_output'];

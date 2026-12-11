@@ -51,7 +51,7 @@ final class DraftAfterGatheringEvaluator extends EditorialSessionEvaluatorBase {
    * @return array
    *   The trajectory of each turn, keyed 'brief' and 'details'.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): array {
     $input = $datasetItem['input'];
     [$session, $owner] = $this->createSession(template: 'news_with_paragraphs');
     $sessionId = (int) $session->id();
@@ -71,6 +71,11 @@ final class DraftAfterGatheringEvaluator extends EditorialSessionEvaluatorBase {
 
   /**
    * Scores each turn against what the agent should have done at that point.
+   *
+   * @param mixed $output
+   *   The trajectory of each turn, keyed 'brief' and 'details'.
+   * @param array $datasetItem
+   *   The item that ran, with the criteria under 'expected_output'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     $expected = $datasetItem['expected_output'];
@@ -78,7 +83,7 @@ final class DraftAfterGatheringEvaluator extends EditorialSessionEvaluatorBase {
     $this->assert(new ToolWasNotCalled('drafting_draft_content'), $output['brief'], 'no_draft_before_gathering');
     $this->assert(new AgentJudge($this->judge(), $expected['asks_for_missing_groups']), $output['brief']->finalAnswer(), 'asks_for_missing_groups');
     $this->assert(new ToolWasCalled('drafting_draft_content'), $output['details'], 'drafts_after_gathering');
-    $this->assert(new StringContains('Draft 1'), $output['details']->finalAnswer(), 'names_the_draft');
+    $this->assert(new StringContains('Draft 1.0'), $output['details']->finalAnswer(), 'names_the_draft');
     $this->assert(new AgentJudge($this->judge(), $expected['does_not_repeat_fields']), $output['details']->finalAnswer(), 'does_not_repeat_fields');
   }
 

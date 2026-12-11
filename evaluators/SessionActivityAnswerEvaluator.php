@@ -62,7 +62,7 @@ final class SessionActivityAnswerEvaluator extends EditorialSessionEvaluatorBase
    * @return array
    *   The turn of each checkpoint, keyed as 'expected_output' is.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): array {
     $input = $datasetItem['input'];
     [$session, $owner] = $this->createSession(tone: $input['tone']);
     $sessionId = (int) $session->id();
@@ -96,6 +96,12 @@ final class SessionActivityAnswerEvaluator extends EditorialSessionEvaluatorBase
 
   /**
    * Scores each answer against what the record held when it was asked.
+   *
+   * @param mixed $output
+   *   The turn of each checkpoint, keyed as 'expected_output' is.
+   * @param array $datasetItem
+   *   The item that ran, with the criterion of each checkpoint under
+   *   'expected_output'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     $expected = $datasetItem['expected_output'];

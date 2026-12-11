@@ -46,7 +46,7 @@ final class AmendDraftRemovedDocumentEvaluator extends EditorialSessionEvaluator
    * @return string
    *   The text of the draft the amendment produced.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): string {
     $input = $datasetItem['input'];
     [$session, $owner] = $this->createSession(template: 'news_with_paragraphs');
     $sessionId = (int) $session->id();
@@ -86,6 +86,11 @@ final class AmendDraftRemovedDocumentEvaluator extends EditorialSessionEvaluator
 
   /**
    * Checks the amendment covers the kept document and nothing of the other.
+   *
+   * @param mixed $output
+   *   The text of the draft the amendment produced, as run() returns it.
+   * @param array $datasetItem
+   *   The item that ran, with the criteria under 'expected_output'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     $expected = $datasetItem['expected_output'];

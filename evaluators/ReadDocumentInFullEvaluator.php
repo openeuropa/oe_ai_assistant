@@ -7,6 +7,7 @@ namespace Drupal\oe_ai_assistant\Evaluators;
 use NeuronAI\Evaluation\Assertions\AgentJudge;
 use NeuronAI\Evaluation\Assertions\Trajectory\ToolWasCalled;
 use NeuronAI\Evaluation\Contracts\DatasetInterface;
+use NeuronAI\Evaluation\Conversation\Trajectory;
 use NeuronAI\Evaluation\Dataset\ArrayDataset;
 
 /**
@@ -48,7 +49,7 @@ final class ReadDocumentInFullEvaluator extends EditorialSessionEvaluatorBase {
    * @return \NeuronAI\Evaluation\Conversation\Trajectory
    *   The turn: its final answer and the tools it called.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): Trajectory {
     $input = $datasetItem['input'];
     [$session, $owner] = $this->createSession(template: 'news_with_paragraphs');
     $sessionId = (int) $session->id();
@@ -73,6 +74,11 @@ final class ReadDocumentInFullEvaluator extends EditorialSessionEvaluatorBase {
 
   /**
    * Checks the assistant read the document and names the route in its reply.
+   *
+   * @param mixed $output
+   *   The turn that answers the question, as run() returns it.
+   * @param array $datasetItem
+   *   The item that ran, with the criteria under 'expected_output'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     $expected = $datasetItem['expected_output'];
