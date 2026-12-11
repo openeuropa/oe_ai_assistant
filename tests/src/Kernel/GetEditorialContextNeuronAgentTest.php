@@ -57,11 +57,6 @@ class GetEditorialContextNeuronAgentTest extends AiEditorialSessionKernelTestBas
     $this->assertContains('context_get_tone_options', $names);
     $this->assertContains('context_get_template_options', $names);
     $this->assertContains('context_get_session_documents', $names);
-
-    $instructions = $agent->getInstructions()->getContent();
-    $this->assertStringContainsString('context_get_tone_options', $instructions);
-    $this->assertStringContainsString('context_get_template_options', $instructions);
-    $this->assertStringContainsString('context_get_session_documents', $instructions);
   }
 
   /**

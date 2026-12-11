@@ -48,7 +48,7 @@ final class SessionSelectionLabelsEvaluator extends EditorialSessionEvaluatorBas
    * @return string
    *   The answer of the one turn this evaluator takes.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): string {
     [$session, $owner] = $this->createSession(...$datasetItem['input']);
     $sessionId = (int) $session->id();
 
@@ -63,6 +63,11 @@ final class SessionSelectionLabelsEvaluator extends EditorialSessionEvaluatorBas
 
   /**
    * Checks that the answer names both selections.
+   *
+   * @param mixed $output
+   *   The answer of the one turn, as run() returns it.
+   * @param array $datasetItem
+   *   The item that ran, with each label to find under 'expected_output'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     assert(is_string($output));

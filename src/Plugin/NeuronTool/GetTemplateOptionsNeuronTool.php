@@ -17,7 +17,8 @@ use Drupal\oe_ai_assistant\Service\DraftingSchemaProviderInterface;
   id: 'context_get_template_options',
   description: 'Returns the ID of the template selected for this session, and every template'
   . ' available for its content type, each with its ID, label and description. Match the'
-  . ' selected ID against the options to name it.',
+  . ' selected ID against the options to name it.'
+  . ' Call it for a question about the template.',
   label: new TranslatableMarkup('Get template options'),
   context_definitions: [
     'session' => new EntityContextDefinition(

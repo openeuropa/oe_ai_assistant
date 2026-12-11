@@ -62,7 +62,7 @@ final class SessionActivityAnswerEvaluator extends EditorialSessionEvaluatorBase
    * @return array
    *   The turn of each checkpoint, keyed as 'expected_output' is.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): array {
     $input = $datasetItem['input'];
     [$session, $owner] = $this->createSession(tone: $input['tone']);
     $sessionId = (int) $session->id();
@@ -96,6 +96,12 @@ final class SessionActivityAnswerEvaluator extends EditorialSessionEvaluatorBase
 
   /**
    * Scores each answer against what the record held when it was asked.
+   *
+   * @param mixed $output
+   *   The turn of each checkpoint, keyed as 'expected_output' is.
+   * @param array $datasetItem
+   *   The item that ran, with the criterion of each checkpoint under
+   *   'expected_output'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     $expected = $datasetItem['expected_output'];
@@ -135,20 +141,6 @@ final class SessionActivityAnswerEvaluator extends EditorialSessionEvaluatorBase
       $output['document_removed']->finalAnswer(),
       'document_removed',
     );
-  }
-
-  /**
-   * Picks a tone, the way any writer of the field does.
-   *
-   * @param int $sessionId
-   *   The session to change.
-   * @param string $label
-   *   The name of the tone term to pick.
-   */
-  private function setTone(int $sessionId, string $label): void {
-    $session = $this->session($sessionId);
-    $session->set('tone', $this->tone($label)->id());
-    $session->save();
   }
 
 }
