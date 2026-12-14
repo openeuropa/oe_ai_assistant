@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\Entity\Bundle;
 
-use Drupal\ai_neuron\Entity\NeuronMessageInterface;
+use Drupal\Core\Entity\EntityStorageInterface;
+use Drupal\oe_ai_assistant\Entity\AiEditorialDraftInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSession;
 use Drupal\oe_ai_assistant\Service\AiEditorialContextInterface;
 use Drupal\oe_ai_assistant\Service\Drafting\ContextDocumentRepository;
@@ -24,13 +25,6 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
    * What the editor set up, read on first use.
    */
   protected ?array $brief = NULL;
-
-  /**
-   * {@inheritdoc}
-   */
-  public function draftsThread(): string {
-    return 'drafts.session_' . $this->id();
-  }
 
   /**
    * {@inheritdoc}
@@ -94,6 +88,32 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
   /**
    * {@inheritdoc}
    */
+  public function recordDraft(array $record): AiEditorialDraftInterface {
+    $record['version'] = DraftVersion::normalize((string) $record['version']);
+    $draft = $this->draftStorage()->create([
+      'session' => $this->id(),
+      'version' => $record['version'],
+      'record' => json_encode($record),
+    ]);
+    assert($draft instanceof AiEditorialDraftInterface);
+    $draft->save();
+
+    return $draft;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function drafts(): array {
+    $drafts = array_values($this->draftStorage()->loadByProperties(['session' => (int) $this->id()]));
+    usort($drafts, static fn (AiEditorialDraftInterface $a, AiEditorialDraftInterface $b): int => DraftVersion::compare($a->getVersion(), $b->getVersion()));
+
+    return $drafts;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function countDrafts(): int {
     return count($this->draftResults());
   }
@@ -135,20 +155,20 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
   /**
    * Returns the versions already stored for this session, lowest first.
    *
-   * We read them off the oe_draft_version column rather than through
-   * draftResults(): every row on the drafts thread holds a whole draft, and
-   * that would decode each JSON payload just to get one number out of it.
+   * We query the version column directly, so we don't load and decode every
+   * record just to read its version.
    *
    * @return string[]
    *   The versions, sorted.
    */
   private function storedVersions(): array {
-    $versions = array_map(
-      static fn (NeuronMessageInterface $row): string => (string) $row->get('oe_draft_version')->value,
-      $this->conversationThread($this->draftsThread()),
-    );
+    $versions = \Drupal::database()->select('ai_editorial_draft', 'd')
+      ->fields('d', ['version'])
+      ->condition('d.session', (int) $this->id())
+      ->execute()
+      ->fetchCol();
 
-    return DraftVersion::sort($versions);
+    return DraftVersion::sort(array_map('strval', $versions));
   }
 
   /**
@@ -196,9 +216,6 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
   /**
    * Says whether a stored record is a run that failed.
    *
-   * Records written before the status was stored hold a draft, so a record
-   * with no status is a run that worked.
-   *
    * @param array $result
    *   The stored record.
    *
@@ -206,7 +223,7 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
    *   TRUE when the run failed.
    */
   private static function hasFailed(array $result): bool {
-    return ($result['status'] ?? 'drafted') === 'failed';
+    return ($result['status'] ?? NULL) === 'failed';
   }
 
   /**
@@ -247,7 +264,7 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
   }
 
   /**
-   * Collects every stored draft of this session, oldest first.
+   * Collects every stored record of this session, in version order.
    *
    * The drafting run writes one record per run, which a run that failed
    * writes too. So the callers that hand a draft to the editor drop the
@@ -255,20 +272,13 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
    *
    * @return array
    *   One entry per run, each {version, run, status, context, groups,
-   *   fields}.
+   *   schemaGroups, fields, error}, plus "amends" on an amended draft.
    */
   private function draftResults(): array {
-    $results = [];
-    foreach ($this->conversationThread($this->draftsThread()) as $row) {
-      $draft = self::decodeDraft($row);
-      if ($draft !== NULL) {
-        $results[] = $draft;
-      }
-    }
-
-    usort($results, static fn (array $a, array $b): int => DraftVersion::compare((string) $a['version'], (string) $b['version']));
-
-    return $results;
+    return array_map(
+      static fn (AiEditorialDraftInterface $draft): array => $draft->getRecord(),
+      $this->drafts(),
+    );
   }
 
   /**
@@ -281,31 +291,33 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
    *   The record, or NULL when the session stored no such version.
    */
   private function draftResult(string $version): ?array {
-    $rows = \Drupal::entityTypeManager()->getStorage('neuron_message')->loadByProperties([
-      'oe_ai_session' => (int) $this->id(),
-      'thread_id' => $this->draftsThread(),
-      'oe_draft_version' => DraftVersion::normalize($version),
-    ]);
-    $row = reset($rows);
-
-    return $row === FALSE ? NULL : self::decodeDraft($row);
+    return $this->loadDraft($version)?->getRecord();
   }
 
   /**
-   * Decodes the record a row of the drafts thread holds.
+   * Loads the draft stored under one version.
    *
-   * @param \Drupal\ai_neuron\Entity\NeuronMessageInterface $row
-   *   The stored message.
+   * @param string $version
+   *   The version, in any spelling DraftVersion::normalize() accepts.
    *
-   * @return array|null
-   *   The record, or NULL when the row holds no draft.
+   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialDraftInterface|null
+   *   The draft, or NULL when the session stored no such version.
    */
-  private static function decodeDraft(NeuronMessageInterface $row): ?array {
-    // The run writes the record as one JSON string. The row therefore holds
-    // one text block.
-    $draft = json_decode((string) ($row->getContent()[0]['content'] ?? ''), TRUE);
+  private function loadDraft(string $version): ?AiEditorialDraftInterface {
+    $drafts = $this->draftStorage()->loadByProperties([
+      'session' => (int) $this->id(),
+      'version' => DraftVersion::normalize($version),
+    ]);
+    $draft = reset($drafts);
 
-    return is_array($draft) && isset($draft['version']) ? $draft : NULL;
+    return $draft instanceof AiEditorialDraftInterface ? $draft : NULL;
+  }
+
+  /**
+   * Returns the storage of the draft entity.
+   */
+  private function draftStorage(): EntityStorageInterface {
+    return \Drupal::entityTypeManager()->getStorage('ai_editorial_draft');
   }
 
 }

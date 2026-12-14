@@ -17,7 +17,7 @@ use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
 class DraftingPluginPreviewTest extends DraftingPluginTestBase {
 
   /**
-   * Seeds a versioned draft directly on the session's drafts thread.
+   * Seeds a versioned draft directly on the session.
    *
    * Bypasses the chat flow entirely: preview only reads the draft results
    * stored on the session, so seeding them directly keeps this suite

@@ -118,6 +118,11 @@ interface AiEditorialSessionInterface extends ContentEntityInterface, EntityChan
   public function deleteActivity(): void;
 
   /**
+   * Removes every draft stored for this session.
+   */
+  public function deleteDrafts(): void;
+
+  /**
    * Returns the feedback given in this session, oldest first.
    *
    * @param int|null $uid

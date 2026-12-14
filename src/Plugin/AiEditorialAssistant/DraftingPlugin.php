@@ -13,6 +13,7 @@ use Drupal\Core\Url;
 use Drupal\file\Upload\InputStreamFileWriterInterface;
 use Drupal\file\Upload\InputStreamUploadedFile;
 use Drupal\oe_ai_assistant\Annotation\AiEditorialAssistant;
+use Drupal\oe_ai_assistant\Entity\AiEditorialDraftInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialFeedbackInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Exception\ActionException;
@@ -420,16 +421,16 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *
    * Reads the editor's own thread off the Neuron store: every sub-agent
    * thread a field group drafts in belongs to a different agent, so it is
-   * never in here. A settled tool call is joined against the drafts thread
-   * for drafting_draft_content specifically, because the call itself settles
-   * with a bare {draft, version} and the artifact rehydrates from the full
-   * {version, context, fields} the drafts thread carries.
+   * never in here. A drafting call keeps the bare {draft, version} result the
+   * model saw. The full drafts the card and the artifact need are returned
+   * separately, in `drafts`.
    *
    * @param \Symfony\Component\HttpFoundation\Request $request
    *   The incoming request.
    *
    * @return array
-   *   An array with a `messages` list of {role, content} entries.
+   *   A `messages` list of {role, content} entries, and a `drafts` list of
+   *   every stored draft in version order, failed runs included.
    */
   public function getMessages(Request $request): array {
     $session = $this->loadSession($this->decodeJsonBody($request));
@@ -499,7 +500,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
 
       // Neuron stores a tool result under the user role. The editor reads
       // the model's action instead.
-      $toolCalls = $this->toolCallsOf($row, $settled, $waiting, $session);
+      $toolCalls = $this->toolCallsOf($row, $settled, $waiting);
       if ($toolCalls !== []) {
         $item = ['id' => $messageId, 'role' => 'assistant', 'at' => $at, 'toolCalls' => $toolCalls];
         if ($onRow !== []) {
@@ -531,7 +532,14 @@ class DraftingPlugin extends AiAssistantPluginBase {
       $messages[] = $item;
     }
 
-    return ['messages' => $messages];
+    $drafts = array_map(
+      static fn (AiEditorialDraftInterface $draft): array => $draft->getRecord() + [
+        'createdAt' => date('c', $draft->getCreatedTime()),
+      ],
+      $session->drafts(),
+    );
+
+    return ['messages' => $messages, 'drafts' => $drafts];
   }
 
   /**
@@ -892,15 +900,13 @@ class DraftingPlugin extends AiAssistantPluginBase {
    *   The ids of the calls the thread settled, keyed by id.
    * @param array $waiting
    *   The calls the run waits on, keyed by id.
-   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
-   *   The session hosting the drafts thread.
    *
    * @return array
    *   One entry per call, shaped {function: {name}, result?}. A waiting save
    *   adds its call id, its arguments and the awaitingDecision flag. A row
    *   that is not a tool row has none.
    */
-  private function toolCallsOf(NeuronMessageInterface $row, array $settled, array $waiting, ContentCreationSessionInterface $session): array {
+  private function toolCallsOf(NeuronMessageInterface $row, array $settled, array $waiting): array {
     $meta = $row->getMeta() ?? [];
 
     if (($meta['type'] ?? '') === 'tool_call_result') {
@@ -917,7 +923,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
       foreach ($row->getToolResults() as $index => $result) {
         $call = [
           'function' => ['name' => $result['name']],
-          'result' => $this->joinDraftToolResult($session, $result['name'], $result['result']),
+          'result' => self::settledDraftResult($result['name'], $result['result']),
         ];
         if (isset($settledTools[$index]['callId'])) {
           $call['callId'] = (string) $settledTools[$index]['callId'];
@@ -993,39 +999,31 @@ class DraftingPlugin extends AiAssistantPluginBase {
   }
 
   /**
-   * Replaces a settled drafting or amending result with its full shape.
+   * Turns a drafting or amending call that stored no draft into a failure.
    *
-   * The tool settles its call with a bare {draft, version} so a schema of any
-   * size costs the conversation the same. The editor's card reads the stored
-   * record instead. That record carries the groups and what happened to each
-   * one.
+   * A call with a version keeps its own result, since the frontend finds its
+   * draft in the `drafts` list. A call without one never stored a draft, so
+   * the failure we return here is the only thing its card can show.
    *
-   * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
-   *   The session hosting the drafts thread.
    * @param string $toolName
    *   The name of the settled call.
    * @param array $result
    *   The call's own settled result.
    *
    * @return array
-   *   The stored record for a drafting_draft_content or drafting_amend_draft
-   *   call, or a failure when the call names no version. Results from other
-   *   tools, and versions no run stored, come back unchanged.
+   *   A failure for a drafting or amending call that names no version. Any
+   *   other result comes back unchanged.
    */
-  private function joinDraftToolResult(ContentCreationSessionInterface $session, string $toolName, array $result): array {
-    if (!in_array($toolName, [RequestDraftNeuronTool::TOOL_ID, AmendDraftNeuronTool::TOOL_ID], TRUE)) {
+  private static function settledDraftResult(string $toolName, array $result): array {
+    if (!in_array($toolName, [RequestDraftNeuronTool::TOOL_ID, AmendDraftNeuronTool::TOOL_ID], TRUE) || isset($result['version'])) {
       return $result;
     }
 
-    if (!isset($result['version'])) {
-      // No version means no draft. Keep the call's own error, or else the
-      // text of the interruption a later turn settled it with.
-      return self::failedDraft(is_string($result['error'] ?? NULL)
-        ? $result['error']
-        : MessageContent::toText((array) ($result['blocks'] ?? [])));
-    }
-
-    return $session->getDraftRun((string) $result['version']) ?? $result;
+    // Keep the call's own error, or else the text of the interruption a
+    // later turn settled it with.
+    return self::failedDraft(is_string($result['error'] ?? NULL)
+      ? $result['error']
+      : MessageContent::toText((array) ($result['blocks'] ?? [])));
   }
 
   /**

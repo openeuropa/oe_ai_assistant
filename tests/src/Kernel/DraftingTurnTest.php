@@ -154,32 +154,30 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
-   * A session owns its drafts, and deleting its conversation deletes them.
-   *
-   * The run writes the draft through a store bound to the session. The row
-   * therefore carries the session reference, and the version a reader finds
-   * it by.
+   * A turn stores one draft, and deleting the session deletes it.
    */
-  public function testDraftsThreadBelongsToTheSession(): void {
+  public function testTurnStoresOneDraftOnTheSession(): void {
     $session = $this->createSession($this->createUser());
 
     MockAiProvider::reset();
     $this->enqueueTurn();
     $this->turn($session, 'Please draft it, go ahead.');
 
-    $rows = $session->conversationThread($session->draftsThread());
-    $this->assertCount(1, $rows);
-    $this->assertSame('editorial_session', $rows[0]->bundle());
-    $this->assertSame('1.0', $rows[0]->get('oe_draft_version')->value);
+    $drafts = $session->drafts();
+    $this->assertCount(1, $drafts);
+    $this->assertSame('1.0', $drafts[0]->getVersion());
+    $this->assertSame('drafted', $drafts[0]->getStatus());
+    $this->assertNotSame([], $drafts[0]->getDraftedFields());
 
-    // One query finds the record by its version.
     $this->assertSame('1.0', $session->getDraftRun('1')['version']);
     $this->assertNull($session->getDraftRun('2'));
 
-    $session->deleteConversation();
+    $sessionId = (int) $session->id();
+    $session->delete();
 
-    $this->assertSame([], $session->conversationThread($session->draftsThread()));
-    $this->assertSame([], $session->listDrafts());
+    $this->assertSame([], $this->container->get('entity_type.manager')
+      ->getStorage('ai_editorial_draft')
+      ->loadByProperties(['session' => $sessionId]));
   }
 
   /**
@@ -760,6 +758,55 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
+   * The transcript keeps the call's bare result and lists the draft beside it.
+   */
+  public function testTranscriptCarriesTheSessionDrafts(): void {
+    $owner = $this->createUser(['use oe ai assistant', 'view_update own sessions']);
+    $this->container->get('current_user')->setAccount($owner);
+    $session = $this->createSession($owner);
+
+    MockAiProvider::reset();
+    $this->enqueueTurn();
+    $this->turn($session, 'Please draft it, go ahead.');
+
+    $this->assertSame(
+      ['draft' => 'Draft 1.0', 'version' => '1.0'],
+      $this->transcriptDraftCall($session),
+    );
+
+    $drafts = $this->transcriptDrafts($session);
+    $this->assertCount(1, $drafts);
+    $this->assertSame('1.0', $drafts[0]['version']);
+    $this->assertSame('drafted', $drafts[0]['status']);
+    $this->assertNotSame([], $drafts[0]['fields']);
+    $this->assertIsString($drafts[0]['createdAt']);
+  }
+
+  /**
+   * A run that failed is listed with the drafts, so its card can say why.
+   */
+  public function testTranscriptDraftsIncludeFailedRuns(): void {
+    $owner = $this->createUser(['use oe ai assistant', 'view_update own sessions']);
+    $this->container->get('current_user')->setAccount($owner);
+    $session = $this->createSession($owner);
+
+    MockAiProvider::reset();
+    MockAiProvider::enqueue($this->toolCall());
+    // One attempt and five corrections, none of them the group's own fields.
+    for ($i = 0; $i < 6; $i++) {
+      MockAiProvider::enqueue(new MockResponse(text: '{"nope": []}'));
+    }
+    MockAiProvider::enqueue(new MockResponse(text: 'The main fields could not be drafted.'));
+    $this->turn($session, 'Please draft it, go ahead.');
+
+    $drafts = $this->transcriptDrafts($session);
+    $this->assertCount(1, $drafts);
+    $this->assertSame('1.0', $drafts[0]['version']);
+    $this->assertSame('failed', $drafts[0]['status']);
+    $this->assertSame([], $drafts[0]['fields']);
+  }
+
+  /**
    * Leaves the conversation on a drafting call nothing answered.
    *
    * ToolNode writes the call to the conversation before anything drafts, so
@@ -776,6 +823,25 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     $store->append($session->editorialThread(), new ToolCallMessage(NULL, [
       new ToolCall('drafting_draft_content', 'call_dead', [], NULL, TRUE),
     ]));
+  }
+
+  /**
+   * Returns the drafts list from the get-messages response.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
+   *   The session whose transcript to read.
+   *
+   * @return array
+   *   The drafts list of the get-messages response.
+   */
+  private function transcriptDrafts(AiEditorialSessionInterface $session): array {
+    $plugin = $this->container->get(AiAssistantPluginManager::class)
+      ->createInstance('drafting');
+    $request = Request::create('/', 'POST', content: json_encode([
+      'sessionId' => (string) $session->id(),
+    ]));
+
+    return $plugin->executeAction('get-messages', $request)['drafts'];
   }
 
   /**

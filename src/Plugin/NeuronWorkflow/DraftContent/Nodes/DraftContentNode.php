@@ -96,6 +96,7 @@ final class DraftContentNode extends GroupDraftingNodeBase {
       'groups' => array_values($progress),
     ]);
 
+    $stored = NULL;
     try {
       // A content type with no field group would produce a draft with no
       // fields. The editor would be told a draft is ready and would open an
@@ -131,7 +132,7 @@ final class DraftContentNode extends GroupDraftingNodeBase {
       }
 
       $fields = $this->assemble($groups, $answers);
-      $this->storeDraft($resources, [
+      $stored = $this->storeDraft($resources, [
         'version' => $version,
         'run' => $run,
         'status' => 'drafted',
@@ -156,10 +157,9 @@ final class DraftContentNode extends GroupDraftingNodeBase {
         return TRUE;
       });
 
-      // The tool result holds no field values, so the pane can't read them
-      // off it. They are sent as an event of their own instead, which is what
-      // shows the draft without a reload. After a reload the pane reads the
-      // draft back from the drafts thread.
+      // The tool result has no field values, so we send them in an event of
+      // their own. That's what shows the draft without a reload. After a
+      // reload the pane gets the stored draft from get-messages instead.
       yield new CustomStreamEvent('drafted-fields', [
         'version' => $version,
         'callId' => $callId,
@@ -168,16 +168,15 @@ final class DraftContentNode extends GroupDraftingNodeBase {
         'groups' => array_values($progress),
         'error' => '',
         'fields' => $fields,
-        // After a reload the pane shows the timestamp of the row the draft
-        // was stored in, and the browser clock would disagree with it. So
-        // server time is sent here, and the two match.
-        'createdAt' => date('c'),
+        // Use the stored draft's timestamp, not the current time. After a
+        // reload the pane shows that timestamp, and the two should match.
+        'createdAt' => date('c', $stored->getCreatedTime()),
       ]);
 
       // Only give the model the draft's name. The agent re-sends its whole
       // thread on every turn, so a full set of fields in the tool result
-      // would be paid for on every later request. The fields stay in the
-      // drafts thread.
+      // would be paid for on every later request. The fields are kept on
+      // the stored draft.
       $result = ['draft' => sprintf('Draft %s', DraftVersion::normalize($version)), 'version' => $version];
     }
     catch (\Throwable $e) {
@@ -208,22 +207,26 @@ final class DraftContentNode extends GroupDraftingNodeBase {
         $progress[$failed]['error'] = $message;
       }
 
-      // The editor reads the card again after a reload, so a run that failed
-      // is stored the way a run that worked is. Its status is "failed", which
-      // is how listDrafts() and getDraftContent() keep it out of the drafts
-      // the editor can open.
-      $this->storeDraft($resources, [
-        'version' => $version,
-        'run' => $run,
-        'status' => 'failed',
-        'context' => $context,
-        'groups' => array_values($progress),
-        'schemaGroups' => $groups,
-        'fields' => [],
-        // A failure that belongs to no group has no row to carry it, so the
-        // record carries it for the header of the card.
-        'error' => $failed === '' ? $message : '',
-      ]);
+      // A run that already stored its draft keeps it. A second record under
+      // the same version would be refused by the unique key.
+      if ($stored === NULL) {
+        // The editor reads the card again after a reload, so a run that
+        // failed is stored the way a run that worked is. Its status is
+        // "failed", which is how listDrafts() and getDraftContent() keep it
+        // out of the drafts the editor can open.
+        $this->storeDraft($resources, [
+          'version' => $version,
+          'run' => $run,
+          'status' => 'failed',
+          'context' => $context,
+          'groups' => array_values($progress),
+          'schemaGroups' => $groups,
+          'fields' => [],
+          // A failure that belongs to no group has no row to carry it, so
+          // the record carries it for the header of the card.
+          'error' => $failed === '' ? $message : '',
+        ]);
+      }
       // A schema failure names every field of the template that missed.
       // The record travels back to the model on every later turn, so the
       // entry carries the opening of the reason and no more.

@@ -217,4 +217,16 @@ final class EditorialSessionHooks {
     $entity->deleteActivity();
   }
 
+  /**
+   * Implements hook_ai_editorial_session_delete().
+   *
+   * Removes the drafts stored for the deleted session.
+   */
+  #[Hook('ai_editorial_session_delete')]
+  public function deleteSessionDrafts(EntityInterface $entity): void {
+    assert($entity instanceof AiEditorialSessionInterface);
+
+    $entity->deleteDrafts();
+  }
+
 }

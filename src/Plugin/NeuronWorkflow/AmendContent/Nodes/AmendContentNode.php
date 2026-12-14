@@ -134,6 +134,7 @@ final class AmendContentNode extends GroupDraftingNodeBase {
     $index = 0;
     $failed = '';
 
+    $stored = NULL;
     try {
       foreach ($groups as $group) {
         $groupId = (string) $group['groupId'];
@@ -174,7 +175,7 @@ final class AmendContentNode extends GroupDraftingNodeBase {
         $failed = '';
       }
 
-      $this->storeDraft($resources, [
+      $stored = $this->storeDraft($resources, [
         'version' => $version,
         'run' => $run,
         'status' => 'drafted',
@@ -206,7 +207,7 @@ final class AmendContentNode extends GroupDraftingNodeBase {
         'groups' => array_values($progress),
         'error' => '',
         'fields' => $fields,
-        'createdAt' => date('c'),
+        'createdAt' => date('c', $stored->getCreatedTime()),
       ]);
 
       $result = [
@@ -236,19 +237,23 @@ final class AmendContentNode extends GroupDraftingNodeBase {
         $progress[$failed]['error'] = $message;
       }
 
-      $this->storeDraft($resources, [
-        'version' => $version,
-        'run' => $run,
-        'status' => 'failed',
-        'context' => $context,
-        'groups' => array_values($progress),
-        'schemaGroups' => $groups,
-        'fields' => [],
-        'amends' => $sourceVersion,
-        // Group failures show on the group's own row. A failure that isn't
-        // tied to a group has no row, so it goes here for the card header.
-        'error' => $failed === '' ? $message : '',
-      ]);
+      // A run that already stored its draft keeps it. A second record under
+      // the same version would be refused by the unique key.
+      if ($stored === NULL) {
+        $this->storeDraft($resources, [
+          'version' => $version,
+          'run' => $run,
+          'status' => 'failed',
+          'context' => $context,
+          'groups' => array_values($progress),
+          'schemaGroups' => $groups,
+          'fields' => [],
+          'amends' => $sourceVersion,
+          // Group failures show on the group's own row. A failure that isn't
+          // tied to a group has no row, so it goes here for the card header.
+          'error' => $failed === '' ? $message : '',
+        ]);
+      }
       // A schema failure names every field of the template that missed, and
       // GetSessionActivityNeuronAgent reads the whole activity record to
       // answer one question about the session. So the entry keeps the

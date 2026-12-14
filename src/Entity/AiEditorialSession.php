@@ -264,6 +264,14 @@ class AiEditorialSession extends ContentEntityBase implements AiEditorialSession
   /**
    * {@inheritdoc}
    */
+  public function deleteDrafts(): void {
+    $storage = \Drupal::entityTypeManager()->getStorage('ai_editorial_draft');
+    $storage->delete($storage->loadByProperties(['session' => (int) $this->id()]));
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function feedback(?int $uid = NULL): array {
     $conditions = ['session' => $this->id()];
     if ($uid !== NULL) {

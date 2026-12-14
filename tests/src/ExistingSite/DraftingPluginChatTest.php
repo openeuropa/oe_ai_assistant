@@ -167,10 +167,9 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
     $this->assertSame(['drafting', 'drafted'], $statusesByGroup['main_fields']);
 
     // Exactly one data-drafted-fields frame, after the last activity frame,
-    // carrying the version, the editorial context snapshot and the whole
-    // assembled field map — the same shape getMessages() joins onto the
-    // tool-call result on reload, so the live stream and a reload show the
-    // editor the same draft without a page refresh in between.
+    // with the version, the editorial context snapshot and the whole field
+    // map. That's the same shape get-messages returns in `drafts`, so the
+    // editor sees the same draft live and after a reload.
     $draftedFieldsEvents = array_values(array_filter($events, fn($e) => $e['type'] === 'data-drafted-fields'));
     $this->assertCount(1, $draftedFieldsEvents, 'Exactly one data-drafted-fields frame.');
     $lastActivityIndex = array_search(end($activity), $events, TRUE);
@@ -605,10 +604,10 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
   }
 
   /**
-   * Tests that get-messages surfaces a draft_content tool call and result.
+   * Tests that get-messages returns a drafting call and its draft separately.
    *
-   * The drafted fields are stored as the result of the draft_content call so
-   * the transcript can render a clickable trace that repopulates the artifact.
+   * The call keeps the bare result the model saw. The full draft the card
+   * and the artifact need is in the `drafts` list beside the messages.
    */
   public function testGetMessagesReturnsDraftToolCall(): void {
     $user = $this->createUser(['use oe ai assistant']);
@@ -622,8 +621,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
       'uid' => (int) $user->id(),
     ]);
     // The settled call+result pair the tool writes: the bare {draft, version}
-    // it settles with, which getMessages() must replace with the full
-    // versioned shape the artifact rehydrates from.
+    // it settles with.
     $this->seedNeuronRow($session, $thread, [
       'role' => 'user',
       'meta' => json_encode([
@@ -634,8 +632,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
       ]),
     ]);
 
-    // The matching row in the drafts thread, as DraftContentNode
-    // ::storeDraft() writes it.
+    // The matching draft, as GroupDraftingNodeBase::storeDraft() writes it.
     $fields = ['title' => [['value' => 'Test Title']]];
     $context = [
       'tone' => NULL,
@@ -666,15 +663,21 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
     $this->assertSame('assistant', $messages[1]['role']);
     $this->assertArrayHasKey('toolCalls', $messages[1]);
     $this->assertSame('drafting_draft_content', $messages[1]['toolCalls'][0]['function']['name']);
-    $this->assertSame($draft, $messages[1]['toolCalls'][0]['result']);
+    $this->assertSame(['draft' => 'Draft 1.0', 'version' => '1.0'], $messages[1]['toolCalls'][0]['result']);
+
+    $drafts = $this->getTranscriptDrafts($session);
+    $this->assertCount(1, $drafts);
+    $this->assertIsString($drafts[0]['createdAt']);
+    unset($drafts[0]['createdAt']);
+    $this->assertSame($draft, $drafts[0]);
   }
 
   /**
-   * Tests that a run that failed reaches the transcript the way it ended.
+   * Tests that a failed run is in the drafts list, stored as it ended.
    *
-   * The editor reads the same card during the run and after a reload, so the
-   * record a failed run stores is joined onto its call. The run stored no
-   * field, so the draft is not one the editor can open.
+   * The editor should see the same card during the run and after a reload,
+   * so get-messages returns the failed run's record too. It has no fields,
+   * so it isn't a draft the editor can open.
    */
   public function testGetMessagesReturnsFailedDraftRun(): void {
     $user = $this->createUser(['use oe ai assistant']);
@@ -727,7 +730,17 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
 
     $messages = $this->getMessages($session);
 
-    $this->assertSame($draft, $messages[0]['toolCalls'][0]['result']);
+    // The call keeps its own result.
+    $this->assertSame([
+      'error' => 'The group could not be drafted.',
+      'group' => 'content_paragraphs',
+      'version' => '1.0',
+    ], $messages[0]['toolCalls'][0]['result']);
+
+    $drafts = $this->getTranscriptDrafts($session);
+    $this->assertCount(1, $drafts);
+    unset($drafts[0]['createdAt']);
+    $this->assertSame($draft, $drafts[0]);
 
     // A run that stored no field is no draft: it reaches neither the rail,
     // nor the history the model reads, nor the preview and save endpoints.

@@ -12,7 +12,6 @@ use Drupal\Core\Plugin\Context\ContextDefinition;
 use Drupal\Core\Plugin\Context\EntityContextDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
-use Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Events\DraftContentRequestEvent;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Nodes\DraftContentNode;
@@ -52,7 +51,6 @@ final class DraftContentWorkflow extends NeuronWorkflowPluginBase {
     $plugin_id,
     $plugin_definition,
     private readonly NeuronWorkflowManagerInterface $workflows,
-    private readonly EditorialMessageStore $store,
     #[Autowire(service: 'logger.channel.oe_ai_assistant')]
     private readonly LoggerChannelInterface $logger,
   ) {
@@ -82,10 +80,6 @@ final class DraftContentWorkflow extends NeuronWorkflowPluginBase {
 
     return new DraftContentResources(
       $this->workflows,
-      // No agent runs on the drafts thread, so the store has no plugin to
-      // read the session off. forSession() binds it, so every row it writes
-      // records the session.
-      $this->store->forSession($session),
       $this->logger,
       $session,
     );
