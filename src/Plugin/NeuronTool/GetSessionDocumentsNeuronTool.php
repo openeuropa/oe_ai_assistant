@@ -18,7 +18,8 @@ use Drupal\oe_ai_assistant\Service\Drafting\DocumentExtractionProcessorInterface
   description: 'Returns every document attached to this session as background: its ID, title,'
   . ' filename, and either its summary or why its content is not available yet (still'
   . ' processing, or processing failed). Never the full text - call context_read_document'
-  . ' for that.',
+  . ' for that.'
+  . ' Call it for a question about the attached documents.',
   label: new TranslatableMarkup('Get session documents'),
   context_definitions: [
     'session' => new EntityContextDefinition(

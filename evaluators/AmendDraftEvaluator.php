@@ -75,7 +75,7 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
    *   The drafting turn, the amendment turn, and the draft's sections before
    *   and after the amendment.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): array {
     $input = $datasetItem['input'];
     [$session, $owner] = $this->createSession(template: 'news_with_paragraphs');
     $sessionId = (int) $session->id();
@@ -128,6 +128,9 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
 
   /**
    * Checks the turn amended the first draft instead of writing a new one.
+   *
+   * @param \NeuronAI\Evaluation\Conversation\Trajectory $turn
+   *   The amendment turn.
    */
   private function evaluateRevisesExisting(Trajectory $turn): void {
     $this->assert(
@@ -150,6 +153,10 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
 
   /**
    * Checks the body paragraphs changed and the headline/teaser did not.
+   *
+   * @param array $output
+   *   The output of run(), with the amendment turn and the draft's sections
+   *   before and after it.
    */
   private function evaluateOneFieldAmendment(array $output): void {
     ['turn' => $turn, 'before' => $before, 'after' => $after] = $output;
@@ -173,6 +180,10 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
 
   /**
    * Checks both the headline/teaser and the body paragraphs changed.
+   *
+   * @param array $output
+   *   The output of run(), with the amendment turn and the draft's sections
+   *   before and after it.
    */
   private function evaluateWholeDraftAmendment(array $output): void {
     ['turn' => $turn, 'before' => $before, 'after' => $after] = $output;
@@ -196,6 +207,11 @@ final class AmendDraftEvaluator extends EditorialSessionEvaluatorBase {
 
   /**
    * Checks the reply reports the missing draft instead of claiming success.
+   *
+   * @param \NeuronAI\Evaluation\Conversation\Trajectory $turn
+   *   The amendment turn.
+   * @param array $datasetItem
+   *   The item that ran, with the criterion under 'expected_output'.
    */
   private function evaluateUnknownVersion(Trajectory $turn, array $datasetItem): void {
     $this->assert(

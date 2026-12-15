@@ -49,7 +49,7 @@ final class RemovedDocumentRecallEvaluator extends EditorialSessionEvaluatorBase
    * @return array
    *   The turn that read the summaries, and the text of the one draft.
    */
-  public function run(array $datasetItem): mixed {
+  public function run(array $datasetItem): array {
     $input = $datasetItem['input'];
     [$session, $owner] = $this->createSession(template: 'news_with_paragraphs');
     $sessionId = (int) $session->id();
@@ -93,6 +93,11 @@ final class RemovedDocumentRecallEvaluator extends EditorialSessionEvaluatorBase
 
   /**
    * Checks the draft covers the kept document and nothing of the removed one.
+   *
+   * @param mixed $output
+   *   The summaries turn and the draft's text, as run() returns them.
+   * @param array $datasetItem
+   *   The item that ran, with the criteria under 'expected_output'.
    */
   public function evaluate(mixed $output, array $datasetItem): void {
     $expected = $datasetItem['expected_output'];

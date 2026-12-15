@@ -123,8 +123,8 @@ interface ContentCreationSessionInterface extends AiEditorialSessionInterface {
    * open, so it is left out.
    *
    * @return array
-   *   One entry per draft, in version order: {name: "Draft N" or "Draft
-   *   N.m", version: "N.m", context: snapshot array}.
+   *   One entry per draft, in version order: {name: "Draft N.m",
+   *   version: "N.m", context: snapshot array}.
    */
   public function listDrafts(): array;
 
