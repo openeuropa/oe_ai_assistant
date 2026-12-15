@@ -11,6 +11,7 @@
  * POST /api/plugins/drafting/set-tone - Validate selected tone
  * POST /api/plugins/drafting/set-template - Validate selected template
  * POST /api/plugins/drafting/add-document - Mock document upload
+ * POST /api/plugins/drafting/list-drafts - List stored drafts
  * POST /api/plugins/drafting/list-documents - List mock documents
  * POST /api/plugins/drafting/extract-document - Fake extraction progression
  * POST /api/plugins/drafting/remove-document - Remove a mock document
@@ -250,6 +251,19 @@ export function createDraftingRouter(service: DraftingService): Router {
       return;
     }
     res.json({ messages: service.getMessages(sessionId) });
+  });
+
+  /** POST /list-drafts - Return the stored drafts for a session. */
+  router.post("/list-drafts", (req, res) => {
+    const sessionId = (req.body as { sessionId?: string })?.sessionId;
+    if (!sessionId) {
+      res
+        .status(400)
+        .json({ code: "bad_request", message: "sessionId is required" });
+      return;
+    }
+    // The dev transcript only has text turns, so there are no drafts to list.
+    res.json({ drafts: [] });
   });
 
   /**

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\Nodes;
 
 use Drupal\Component\Utility\Crypt;
+use Drupal\oe_ai_assistant\Entity\AiEditorialDraftInterface;
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
-use Drupal\oe_ai_assistant\Neuron\Chat\Messages\EditorialAssistantMessage;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources;
 use Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\Drafting\Nodes\ValidateNode;
 use NeuronAI\Agent\Adapters\Events\ActivityStreamEvent;
@@ -76,12 +76,7 @@ abstract class GroupDraftingNodeBase extends Node {
   }
 
   /**
-   * Keeps the draft in a thread of its own.
-   *
-   * No model has to read a draft back, and no agent runs on this thread, so
-   * a record can be as large as the content type needs. The message names
-   * its version and the store writes that to the row's own column, so a
-   * reader can ask for a single draft.
+   * Stores the record of the run on the session.
    *
    * @param \Drupal\oe_ai_assistant\Plugin\NeuronWorkflow\DraftContent\DraftContentResources $resources
    *   What this run shares.
@@ -90,12 +85,12 @@ abstract class GroupDraftingNodeBase extends Node {
    *   the snapshot of what the editor set up, the groups with the status each
    *   one reached, the schema groups it was written against, and the field
    *   values.
+   *
+   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialDraftInterface
+   *   The stored draft.
    */
-  protected function storeDraft(DraftContentResources $resources, array $draft): void {
-    $message = (new EditorialAssistantMessage(json_encode($draft)))
-      ->setDraftVersion((string) $draft['version']);
-
-    $resources->store->append($resources->session->draftsThread(), $message);
+  protected function storeDraft(DraftContentResources $resources, array $draft): AiEditorialDraftInterface {
+    return $resources->session->recordDraft($draft);
   }
 
   /**

@@ -51,8 +51,7 @@ export function toThreadMessage(
     if (!name) continue;
 
     if (name === "drafting_draft_content" || name === "drafting_amend_draft") {
-      // Forward the raw result untouched. The tool UI and
-      // extractSessionDrafts() both parse it themselves.
+      // Forward the raw result untouched. The tool UI parses it itself.
       parts.push({
         type: "tool-call",
         toolCallId: `draft-${index}-${toolIndex++}`,

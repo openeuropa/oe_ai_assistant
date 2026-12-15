@@ -14,7 +14,7 @@ describe("drafting plugin state", () => {
       runs: {},
       activeCallIds: [],
       draftedFields: {},
-      liveDrafts: {},
+      drafts: {},
       selections: {},
       feedback: {},
       isArtifactCollapsed: false,
@@ -29,7 +29,7 @@ describe("drafting plugin state", () => {
         draftedFields: {
           title: { label: "Title", value: "Draft", type: "string" },
         },
-        liveDrafts: {
+        drafts: {
           "1.0": {
             version: "1.0",
             context: null,
@@ -56,7 +56,7 @@ describe("drafting plugin state", () => {
       runs: {},
       activeCallIds: [],
       draftedFields: {},
-      liveDrafts: {},
+      drafts: {},
       selections: {},
       feedback: {},
       isArtifactCollapsed: false,
@@ -86,7 +86,7 @@ describe("drafting plugin state", () => {
       draftedFields: {
         title: { label: "Title", value: "Draft", type: "string" },
       },
-      liveDrafts: {
+      drafts: {
         "1.0": {
           version: "1.0",
           context: null,
@@ -118,7 +118,7 @@ describe("drafting plugin state", () => {
       draftedFields: {
         title: { label: "Title", value: "Draft", type: "string" },
       },
-      liveDrafts: {
+      drafts: {
         "1.0": {
           version: "1.0",
           context: null,
@@ -131,6 +131,76 @@ describe("drafting plugin state", () => {
       },
       selections: { tone: "clear-professional" },
     });
+  });
+
+  it("files the drafts of a transcript by version, failed runs included", async () => {
+    await loadFreshStore();
+    const { getDraftingState, seedDrafts } = await import("../store");
+
+    seedDrafts([
+      {
+        version: "1.0",
+        status: "drafted",
+        context: { tone: null, template: null, documents: [] },
+        groups: [],
+        fields: { title: "First" },
+        error: "",
+        createdAt: "2026-12-01T12:04:00+01:00",
+      },
+      {
+        version: "2.0",
+        status: "failed",
+        context: { tone: null, template: null, documents: [] },
+        groups: [{ id: "main_fields", label: "Main fields", status: "failed" }],
+        fields: {},
+        error: "",
+        createdAt: "2026-12-01T12:09:00+01:00",
+      },
+    ]);
+
+    expect(getDraftingState().drafts).toEqual({
+      "1.0": {
+        version: "1.0",
+        status: "drafted",
+        context: { tone: null, template: null, documents: [] },
+        groups: [],
+        fields: { title: "First" },
+        error: "",
+        createdAt: "2026-12-01T12:04:00+01:00",
+      },
+      "2.0": {
+        version: "2.0",
+        status: "failed",
+        context: { tone: null, template: null, documents: [] },
+        groups: [{ id: "main_fields", label: "Main fields", status: "failed" }],
+        fields: {},
+        error: "",
+        createdAt: "2026-12-01T12:09:00+01:00",
+      },
+    });
+  });
+
+  it("replaces the drafts it held when a transcript is seeded again", async () => {
+    await loadFreshStore();
+    const { getDraftingState, seedDrafts } = await import("../store");
+
+    seedDrafts([
+      {
+        version: "1.0",
+        status: "drafted",
+        fields: { title: "Old" },
+      },
+    ]);
+    seedDrafts([
+      {
+        version: "2.0",
+        status: "drafted",
+        fields: { title: "New" },
+      },
+    ]);
+
+    expect(Object.keys(getDraftingState().drafts)).toEqual(["2.0"]);
+    expect(getDraftingState().drafts["2.0"]?.createdAt).toBeNull();
   });
 
   it("files the feedback of a transcript under the ids the controls read", async () => {

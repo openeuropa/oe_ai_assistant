@@ -60,6 +60,8 @@ paths:
   # -- Plugin: drafting --
   /plugins/drafting/chat:
     $ref: "plugins/drafting/paths.yaml#/chat"
+  /plugins/drafting/list-drafts:
+    $ref: "plugins/drafting/paths.yaml#/listDrafts"
   /plugins/drafting/set-tone:
     $ref: "plugins/drafting/paths.yaml#/setTone"
   /plugins/drafting/set-template:
@@ -177,6 +179,12 @@ components:
       $ref: "plugins/drafting/schemas.yaml#/DraftingDocument"
     DraftingDocumentSnapshot:
       $ref: "plugins/drafting/schemas.yaml#/DraftingDocumentSnapshot"
+    DraftingDraftRecord:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingDraftRecord"
+    DraftingListDraftsRequest:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingListDraftsRequest"
+    DraftingListDraftsResponse:
+      $ref: "plugins/drafting/schemas.yaml#/DraftingListDraftsResponse"
     DraftingAddDocumentRequest:
       $ref: "plugins/drafting/schemas.yaml#/DraftingAddDocumentRequest"
     DraftingAddDocumentResponse:

@@ -30,7 +30,7 @@ import { draftName } from "../draft-version";
 import { useFeedbackControls } from "../hooks/use-feedback-controls";
 import { readSaveState, type SaveArgs } from "../save-result";
 import { useSavedVersions } from "../saved-versions";
-import { useSessionDrafts } from "../session-drafts";
+import { useStoredDraft } from "../session-drafts";
 import { setDraftingState, useDraftingSlice } from "../store";
 import { toolLabel } from "../tool-labels";
 import { useWaitingSaves } from "../waiting-saves";
@@ -162,28 +162,18 @@ function DraftToolRender({
   toolCallId,
   toolName,
 }: ToolCallMessagePartProps<Record<string, never>, Record<string, unknown>>) {
-  // Saved state and creation time come from the thread index, so the
-  // card stays in step with the preview header and the rail.
-  const sessionDrafts = useSessionDrafts();
   const savedVersions = useSavedVersions();
-  // The run streams its progress under the id of the call that asked for
-  // the draft. A reload reports no run, and the result then carries the
-  // record the backend joins onto it.
+  // Live run first; after a reload, the stored draft, then the call's result.
   const run = useDraftingSlice().runs[toolCallId];
   const parsed = parseDraftResult(result);
 
   const version = run?.version ?? parsed.version;
-  const runStatus = run?.status ?? parsed.status;
-  const groups = run?.groups ?? parsed.groups;
-  const context = run?.context ?? parsed.context;
-  const error = run?.error ?? (parsed.error === "" ? undefined : parsed.error);
-
-  // The fields never travel with the call's own result, so they come from
-  // the drafts index, which merges the live stream with the thread.
-  const draft =
-    version === null
-      ? undefined
-      : sessionDrafts.find((entry) => entry.version === version);
+  const stored = useStoredDraft(version);
+  const runStatus = run?.status ?? stored?.status ?? parsed.status;
+  const groups = run?.groups ?? stored?.groups ?? parsed.groups;
+  const context = run?.context ?? stored?.context ?? parsed.context;
+  const storedError = stored?.error ?? parsed.error;
+  const error = run?.error ?? (storedError === "" ? undefined : storedError);
 
   const card = (
     <ToolCallCard
@@ -221,11 +211,11 @@ function DraftToolRender({
         status={runStatus}
         error={error}
         isSaved={savedVersions.has(version)}
-        createdAt={draft?.createdAt ?? null}
+        createdAt={stored?.createdAt ? new Date(stored.createdAt) : null}
         onOpen={() =>
           // Show this draft in the pane, expanding it if collapsed.
           setDraftingState({
-            draftedFields: draft?.fields ?? {},
+            draftedFields: stored?.fields ?? {},
             activeDraftVersion: version,
             isArtifactCollapsed: false,
           })

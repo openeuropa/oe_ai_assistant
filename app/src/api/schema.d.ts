@@ -93,6 +93,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plugins/drafting/list-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List the drafts stored for a session */
+        post: operations["postDraftingListDrafts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugins/drafting/set-tone": {
         parameters: {
             query?: never;
@@ -515,6 +532,48 @@ export interface components {
             /** @description Summary produced by the extraction pipeline; empty until available. */
             summary: string;
         };
+        /** @description A draft stored by a drafting or amending run. A drafting call's own result only has the draft's name and version, so the card and the artifact read the rest from here. */
+        DraftingDraftRecord: {
+            /** @description The version of the draft, as "major.minor". */
+            version: string;
+            /** @description The ID of the run that wrote the draft. */
+            run?: string;
+            /**
+             * @description How the run ended. A failed run stores no fields.
+             * @enum {string}
+             */
+            status: "drafted" | "failed";
+            /** @description What the editor had set up when the run started: tone, template and documents. */
+            context?: {
+                [key: string]: unknown;
+            };
+            /** @description The field groups the run drafted, with the status each reached. */
+            groups?: {
+                [key: string]: unknown;
+            }[];
+            /** @description The schema groups the draft was written against. */
+            schemaGroups?: {
+                [key: string]: unknown;
+            }[];
+            /** @description The drafted field values, keyed by field name. */
+            fields?: {
+                [key: string]: unknown;
+            };
+            /** @description The error of a run that failed outside any group; empty otherwise. */
+            error?: string;
+            /** @description The version an amended draft was made from. */
+            amends?: string;
+            /** @description RFC 3339 time the draft was stored. */
+            createdAt?: string;
+        };
+        DraftingListDraftsRequest: {
+            /** @description The editorial session whose drafts should be listed. */
+            sessionId: string;
+        };
+        DraftingListDraftsResponse: {
+            /** @description Every run of the session that stored a draft, failed ones included, in version order. */
+            drafts: components["schemas"]["DraftingDraftRecord"][];
+        };
         /** @description Query parameters of the add-document upload. The file bytes form the raw request body, so these fields travel in the query string. */
         DraftingAddDocumentRequest: {
             /** @description The editorial session receiving the uploaded document. */
@@ -884,6 +943,40 @@ export interface operations {
                     "text/event-stream": unknown;
                 };
             };
+        };
+    };
+    postDraftingListDrafts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftingListDraftsRequest"];
+            };
+        };
+        responses: {
+            /** @description Every draft of the session, failed runs included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftingListDraftsResponse"];
+                };
+            };
+            /** @description Validation error. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
         };
     };
     postDraftingSetTone: {

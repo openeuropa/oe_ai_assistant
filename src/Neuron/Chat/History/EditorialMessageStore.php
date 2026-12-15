@@ -7,7 +7,6 @@ namespace Drupal\oe_ai_assistant\Neuron\Chat\History;
 use Drupal\ai_neuron\Chat\History\DrupalMessageStore;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
-use Drupal\oe_ai_assistant\Neuron\Chat\Messages\EditorialAssistantMessage;
 use NeuronAI\Chat\Messages\Message;
 use NeuronAI\Chat\Messages\ToolResultMessage;
 use NeuronAI\Tools\ApprovalState;
@@ -25,9 +24,9 @@ final class EditorialMessageStore extends DrupalMessageStore {
   /**
    * Binds the store to a session.
    *
-   * No agent runs on the drafts thread of a session. The store therefore has
-   * no plugin that names the session. A bound copy records the session on
-   * every row it writes.
+   * The store normally reads the session off the agent plugin that's
+   * writing. A thread written outside an agent run has no plugin, so a bound
+   * copy sets the session on every row instead.
    *
    * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
    *   The session the rows belong to.
@@ -63,12 +62,6 @@ final class EditorialMessageStore extends DrupalMessageStore {
     }
 
     $entity->set('oe_ai_session', $session);
-
-    // A reader asks for one draft of a session. The records are large, and a
-    // scan decodes them all. The row therefore records its own version.
-    if ($message instanceof EditorialAssistantMessage && $message->getDraftVersion() !== NULL) {
-      $entity->set('oe_draft_version', $message->getDraftVersion());
-    }
   }
 
   /**

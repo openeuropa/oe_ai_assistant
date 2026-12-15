@@ -20,6 +20,11 @@ import type {
   DraftingSetToneResponse,
 } from "../types";
 
+/** A draft stored by a drafting or amending run, as list-drafts returns it. */
+export type DraftRecord = components["schemas"]["DraftingDraftRecord"];
+
+type DraftingListDraftsResponse =
+  components["schemas"]["DraftingListDraftsResponse"];
 type DraftingCategory = components["schemas"]["DraftingDocumentCategory"];
 type DraftingDocument = components["schemas"]["DraftingDocument"];
 type DraftingAddDocumentResponse =
@@ -139,6 +144,23 @@ async function uploadErrorMessage(response: Response): Promise<string> {
     // Not a JSON error body; fall through to the status code.
   }
   return `Drafting add-document error: ${response.status}`;
+}
+
+/** Lists every draft the current session stored, failed runs included. */
+export async function listDraftingDrafts(): Promise<DraftRecord[]> {
+  const response = await apiFetch(
+    `${getConfig().apiBaseUrl}/plugins/drafting/list-drafts`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: getConfig().sessionId }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Drafting list-drafts error: ${response.status}`);
+  }
+  const body = (await response.json()) as DraftingListDraftsResponse;
+  return body.drafts;
 }
 
 /** Lists documents referenced by the current drafting session. */

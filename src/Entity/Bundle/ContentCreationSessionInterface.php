@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\Entity\Bundle;
 
+use Drupal\oe_ai_assistant\Entity\AiEditorialDraftInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 
 /**
@@ -15,15 +16,6 @@ interface ContentCreationSessionInterface extends AiEditorialSessionInterface {
    * The entity type a session drafts for.
    */
   public const string ENTITY_TYPE_ID = 'node';
-
-  /**
-   * Returns the thread that holds the drafts of this session.
-   *
-   * No agent runs on this thread, so a draft never reaches a model through
-   * the conversation it replays. Its rows carry the session reference.
-   * deleteConversation() therefore deletes them too.
-   */
-  public function draftsThread(): string;
 
   /**
    * Returns the tone the editor selected.
@@ -90,6 +82,30 @@ interface ContentCreationSessionInterface extends AiEditorialSessionInterface {
    *   The copy.
    */
   public function withDraftContext(array $context): static;
+
+  /**
+   * Stores the record of one drafting or amending run.
+   *
+   * @param array $record
+   *   The record of the run: {version, run, status, context, groups,
+   *   schemaGroups, fields, error}, plus "amends" on an amended draft. The
+   *   version is stored normalized.
+   *
+   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialDraftInterface
+   *   The stored draft.
+   *
+   * @throws \Drupal\Core\Entity\EntityStorageException
+   *   When the session already holds a draft under that version.
+   */
+  public function recordDraft(array $record): AiEditorialDraftInterface;
+
+  /**
+   * Returns every draft stored for this session, failed runs included.
+   *
+   * @return \Drupal\oe_ai_assistant\Entity\AiEditorialDraftInterface[]
+   *   The drafts, in version order.
+   */
+  public function drafts(): array;
 
   /**
    * Counts the drafts already stored for this session.

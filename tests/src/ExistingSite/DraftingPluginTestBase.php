@@ -8,9 +8,6 @@ use Drupal\ai_neuron\Entity\NeuronMessageInterface;
 use Drupal\Core\Url;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
-use Drupal\oe_ai_assistant\Neuron\Chat\History\EditorialMessageStore;
-use Drupal\oe_ai_assistant\Neuron\Chat\Messages\EditorialAssistantMessage;
-use Drupal\oe_ai_assistant\Utility\DraftVersion;
 use Drupal\oe_ai_assistant_test\Plugin\AiProvider\MockAiProvider;
 use Drupal\Tests\oe_ai_assistant\Traits\ExistingSiteConfigBackupTrait;
 use Drupal\user\UserInterface;
@@ -143,10 +140,7 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
   }
 
   /**
-   * Records a draft of a session, as DraftContentNode::storeDraft() does.
-   *
-   * A reader finds one draft by its version. The row therefore carries the
-   * session and the version.
+   * Records a draft of a session, as GroupDraftingNodeBase::storeDraft() does.
    *
    * @param \Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface $session
    *   The session the draft belongs to.
@@ -154,16 +148,7 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
    *   The record of the run, as the node writes it.
    */
   protected function storeDraft(ContentCreationSessionInterface $session, array $draft): void {
-    // DraftContentNode always stores a normalized "major.minor" version,
-    // and draftResult() normalizes the version it looks up. A fixture
-    // stored under a plain "1" would never be found again.
-    $draft['version'] = DraftVersion::normalize((string) $draft['version']);
-    $message = (new EditorialAssistantMessage(json_encode($draft)))
-      ->setDraftVersion($draft['version']);
-
-    \Drupal::service(EditorialMessageStore::class)
-      ->forSession($session)
-      ->append($session->draftsThread(), $message);
+    $session->recordDraft($draft);
   }
 
   /**
@@ -183,6 +168,25 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
       'get-messages should return 200. Body: ' . substr($result['body'], 0, 500));
     $decoded = json_decode($result['body'], TRUE);
     return $decoded['messages'] ?? [];
+  }
+
+  /**
+   * Calls the list-drafts action and returns its drafts list.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
+   *   The session whose drafts to load.
+   *
+   * @return array
+   *   The decoded drafts list.
+   */
+  protected function getSessionDrafts(AiEditorialSessionInterface $session): array {
+    $result = $this->httpPost('/api/ai/plugins/drafting/list-drafts', [
+      'sessionId' => $session->id(),
+    ]);
+    $this->assertEquals(200, $result['status'],
+      'list-drafts should return 200. Body: ' . substr($result['body'], 0, 500));
+    $decoded = json_decode($result['body'], TRUE);
+    return $decoded['drafts'];
   }
 
   /**
@@ -324,10 +328,7 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
   }
 
   /**
-   * Seeds a completed draft version into the session's drafts thread.
-   *
-   * A draft is a row of the session's drafts thread. The editor's own
-   * conversation holds none.
+   * Seeds a completed draft version on the session.
    *
    * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
    *   The session hosting the conversation.
@@ -343,12 +344,16 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
     $this->storeDraft($session, [
       'version' => $version,
       'run' => sprintf('draft_%d.abcdef', $version),
+      'status' => 'drafted',
       'context' => [
         'tone' => NULL,
         'template' => $templateId !== NULL ? ['id' => $templateId, 'label' => $templateId] : NULL,
         'documents' => [],
       ],
+      'groups' => [],
+      'schemaGroups' => [],
       'fields' => $fields,
+      'error' => '',
     ]);
   }
 
