@@ -13,11 +13,13 @@ import {
   setPluginState,
   usePluginSlice,
 } from "@/store/plugin-store";
-import type {
-  DraftContext,
-  DraftGroupProgress,
-  DraftRunStatus,
-  ParsedDraftResult,
+import type { DraftRecord } from "./api/drafting-api";
+import {
+  type DraftContext,
+  type DraftGroupProgress,
+  type DraftRunStatus,
+  type ParsedDraftResult,
+  parseDraftResult,
 } from "./draft-result";
 import type { Feedback } from "./feedback";
 
@@ -42,13 +44,10 @@ export interface DraftRunProgress {
 }
 
 /**
- * A draft the run reported while it streamed.
- *
- * The time comes with it because the browser cannot work it out: a reload
- * reads the time off the row the site stamped, and a clock reading taken here
- * would disagree with that.
+ * A stored draft. `createdAt` is the site's time, not the browser's, so it
+ * matches live and after a reload.
  */
-export interface LiveDraft extends ParsedDraftResult {
+export interface StoredDraft extends ParsedDraftResult {
   /** RFC 3339 time the site stored the draft; null when none was reported. */
   createdAt: string | null;
 }
@@ -69,13 +68,10 @@ export interface DraftingSliceState {
   /** Raw drafted field values keyed by field machine name. */
   draftedFields: Record<string, unknown>;
   /**
-   * Drafts reported live through the data-drafted-fields channel event,
-   * keyed by version (transient). The tool-call part's own result never
-   * carries the fields, so this is the only way the rail/save flow sees a
-   * draft produced in the current session before a reload rehydrates the
-   * thread with the join getMessages() performs server side.
+   * The session's drafts keyed by version, failed runs included
+   * (transient). A drafting call's result has no fields, so cards read here.
    */
-  liveDrafts: Record<string, LiveDraft>;
+  drafts: Record<string, StoredDraft>;
   /** Confirmed selection per composer panel, keyed by panel id. */
   selections: Record<string, string>;
   /** Whether the artifact pane is collapsed to a slim rail (transient). */
@@ -100,7 +96,7 @@ export const draftingSliceConfig: PluginSliceConfig<DraftingSliceState> = {
     runs: {},
     activeCallIds: [],
     draftedFields: {},
-    liveDrafts: {},
+    drafts: {},
     selections: {},
     isArtifactCollapsed: false,
     activeDraftVersion: null,
@@ -156,6 +152,18 @@ export function seedFeedback(messages: SessionMessage[]): void {
     }
   }
   setDraftingState({ feedback });
+}
+
+/** Replaces the store's drafts with the records list-drafts returned. */
+export function seedDrafts(records: DraftRecord[]): void {
+  const drafts: Record<string, StoredDraft> = {};
+  for (const record of records) {
+    drafts[record.version] = {
+      ...parseDraftResult(record),
+      createdAt: record.createdAt ?? null,
+    };
+  }
+  setDraftingState({ drafts });
 }
 
 /** Reads the confirmed selection for a composer panel. */

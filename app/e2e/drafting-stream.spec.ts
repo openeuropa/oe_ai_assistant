@@ -449,9 +449,22 @@ test("preview keeps its device width while the splitter and frame edges resize",
             toolCalls: [
               {
                 function: { name: "drafting_draft_content" },
-                result: { version: "1.0", fields: { title: "Preview test" } },
+                result: { draft: "Draft 1.0", version: "1.0" },
               },
             ],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/plugins/drafting/list-drafts", (route) =>
+    route.fulfill({
+      json: {
+        drafts: [
+          {
+            version: "1.0",
+            status: "drafted",
+            fields: { title: "Preview test" },
           },
         ],
       },

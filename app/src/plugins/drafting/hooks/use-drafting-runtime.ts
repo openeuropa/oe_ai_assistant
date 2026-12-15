@@ -1,18 +1,8 @@
 /**
- * Custom runtime hook that connects assistant-ui to the backend
- * drafting endpoint via the Data Stream Protocol.
+ * Connects assistant-ui to the drafting chat endpoint.
  *
- * Uses useDataStreamRuntime from @assistant-ui/react-data-stream
- * which sends POST requests to /api/plugins/drafting/chat and
- * consumes UI Message Stream SSE events. The onData callback
- * intercepts data-drafted-fields events to store the raw field
- * values in the Zustand drafting store, and the version-keyed draft
- * (version, context, fields) that useSessionDrafts() merges into the
- * thread-derived list so the rail/save flow see a draft the instant it
- * streams in, without waiting for a reload. It also follows the run that
- * writes the draft, from the groups it names before it starts to the group
- * that stops it, which is what the draft card reports while the run works.
- * The history adapter rehydrates the thread from the backend on mount.
+ * onData tracks each run for its card and stores drafts as they stream in.
+ * The history adapter seeds the thread and the drafts on mount.
  */
 
 import {
@@ -26,13 +16,15 @@ import { useMemo } from "react";
 import { getCsrfHeaders } from "@/api/csrf-token";
 import { getSessionMessages } from "@/api/session-messages";
 import { getConfig } from "@/config";
+import { listDraftingDrafts } from "../api/drafting-api";
 import type { DraftContext, DraftGroupProgress } from "../draft-result";
 import { parseDraftResult } from "../draft-result";
 import { toThreadMessages } from "../hydrate-transcript";
 import {
   type DraftRunProgress,
   getDraftingState,
-  type LiveDraft,
+  type StoredDraft,
+  seedDrafts,
   seedFeedback,
   setDraftingState,
 } from "../store";
@@ -139,11 +131,13 @@ export function useDraftingRuntime() {
   const historyAdapter = useMemo(
     () => ({
       async load() {
-        const messages = await getSessionMessages("drafting");
-        // The thread is seeded once and never rebuilt, so the feedback
-        // that came with it moves to the store, where the controls read
-        // it and every later write lands.
+        const [messages, drafts] = await Promise.all([
+          getSessionMessages("drafting"),
+          listDraftingDrafts(),
+        ]);
+        // The thread is never rebuilt, so later updates go to the store.
         seedFeedback(messages);
+        seedDrafts(drafts);
 
         return ExportedMessageRepository.fromArray(toThreadMessages(messages));
       },
@@ -194,20 +188,14 @@ export function useDraftingRuntime() {
         });
       }
 
-      // Store raw drafted field values directly from the backend, and
-      // index the draft by version so useSessionDrafts() can show it
-      // before the thread's own tool-call part ever carries the fields.
-      // Replaced, not merged, to match openSessionDraft()/the draft card's
-      // onOpen(): draftedFields is the fields of activeDraftVersion, and a
-      // later draft can carry fewer fields than an earlier one (a template
-      // switch, a narrower revision), so merging would leave stale values
-      // from a draft no longer open.
+      // Replace, don't merge: draftedFields belongs to the open draft, and a
+      // later draft can carry fewer fields.
       if (data.name === "drafted-fields" || data.name === "amended-fields") {
         // Parsed rather than cast: the event and the stored record are two
         // spellings of one draft, and a key the stream leaves out would
         // otherwise reach the card as undefined.
         const payload = data.data as Record<string, unknown>;
-        const incoming: LiveDraft = {
+        const incoming: StoredDraft = {
           ...parseDraftResult(payload),
           createdAt:
             typeof payload["createdAt"] === "string"
@@ -216,11 +204,11 @@ export function useDraftingRuntime() {
         };
         const callId =
           typeof payload["callId"] === "string" ? payload["callId"] : "";
-        const { liveDrafts } = getDraftingState();
+        const { drafts } = getDraftingState();
         setDraftingState({
           draftedFields: incoming.fields,
           activeDraftVersion: incoming.version as string,
-          liveDrafts: { ...liveDrafts, [incoming.version as string]: incoming },
+          drafts: { ...drafts, [incoming.version as string]: incoming },
           // The editor asked for this draft, so the pane opens on it. A pane
           // the editor collapsed earlier holds an older draft, and leaving it
           // shut hides the one they waited for.

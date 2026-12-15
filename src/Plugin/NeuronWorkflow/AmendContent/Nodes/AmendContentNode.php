@@ -237,8 +237,8 @@ final class AmendContentNode extends GroupDraftingNodeBase {
         $progress[$failed]['error'] = $message;
       }
 
-      // A run that already stored its draft keeps it. A second record under
-      // the same version would be refused by the unique key.
+      // Keep a draft stored before the throw; a second one would break the
+      // unique key.
       if ($stored === NULL) {
         $this->storeDraft($resources, [
           'version' => $version,
@@ -249,8 +249,7 @@ final class AmendContentNode extends GroupDraftingNodeBase {
           'schemaGroups' => $groups,
           'fields' => [],
           'amends' => $sourceVersion,
-          // Group failures show on the group's own row. A failure that isn't
-          // tied to a group has no row, so it goes here for the card header.
+          // A failure outside any group has no row; the card header shows it.
           'error' => $failed === '' ? $message : '',
         ]);
       }

@@ -4,6 +4,7 @@ import { setConfig } from "@/config";
 import {
   addDraftingDocument,
   listDraftingDocuments,
+  listDraftingDrafts,
   removeDraftingDocument,
   setDraftingTemplate,
 } from "../api/drafting-api";
@@ -77,6 +78,32 @@ describe("drafting api", () => {
         },
         credentials: "include",
         body: file,
+      }),
+    );
+  });
+
+  it("lists the session's drafts with the current sessionId", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) =>
+      url === "/session/token"
+        ? { ok: true, text: async () => "csrf-42" }
+        : {
+            ok: true,
+            json: async () => ({
+              drafts: [{ version: "1.0", status: "drafted", fields: {} }],
+            }),
+          },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const drafts = await listDraftingDrafts();
+
+    expect(drafts).toEqual([{ version: "1.0", status: "drafted", fields: {} }]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/plugins/drafting/list-drafts",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "X-CSRF-Token": "csrf-42" }),
+        body: JSON.stringify({ sessionId: "session-42" }),
       }),
     );
   });
@@ -189,6 +216,11 @@ describe("drafting api", () => {
           new File(["content"], "brief.pdf", { type: "application/pdf" }),
         ),
       message: "Drafting add-document error: 500",
+    },
+    {
+      label: "list-drafts",
+      request: () => listDraftingDrafts(),
+      message: "Drafting list-drafts error: 500",
     },
     {
       label: "list-documents",

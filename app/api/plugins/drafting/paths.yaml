@@ -110,6 +110,33 @@ addDocument:
       "403":
         $ref: "../../openapi.yaml#/components/responses/Forbidden"
 
+listDrafts:
+  post:
+    operationId: postDraftingListDrafts
+    summary: List the drafts stored for a session
+    tags: [Drafting]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../../openapi.yaml#/components/schemas/DraftingListDraftsRequest"
+    responses:
+      "200":
+        description: Every draft of the session, failed runs included
+        content:
+          application/json:
+            schema:
+              $ref: "../../openapi.yaml#/components/schemas/DraftingListDraftsResponse"
+      "400":
+        description: Validation error.
+        content:
+          application/json:
+            schema:
+              $ref: "../../openapi.yaml#/components/schemas/ApiError"
+      "403":
+        $ref: "../../openapi.yaml#/components/responses/Forbidden"
+
 listDocuments:
   post:
     operationId: postDraftingListDocuments

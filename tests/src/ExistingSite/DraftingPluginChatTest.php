@@ -168,8 +168,8 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
 
     // Exactly one data-drafted-fields frame, after the last activity frame,
     // with the version, the editorial context snapshot and the whole field
-    // map. That's the same shape get-messages returns in `drafts`, so the
-    // editor sees the same draft live and after a reload.
+    // map. That's the same shape list-drafts returns, so the editor sees
+    // the same draft live and after a reload.
     $draftedFieldsEvents = array_values(array_filter($events, fn($e) => $e['type'] === 'data-drafted-fields'));
     $this->assertCount(1, $draftedFieldsEvents, 'Exactly one data-drafted-fields frame.');
     $lastActivityIndex = array_search(end($activity), $events, TRUE);
@@ -604,10 +604,10 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
   }
 
   /**
-   * Tests that get-messages returns a drafting call and its draft separately.
+   * Tests that a drafting call and its draft are returned separately.
    *
-   * The call keeps the bare result the model saw. The full draft the card
-   * and the artifact need is in the `drafts` list beside the messages.
+   * The call in get-messages keeps the bare result the model saw. The full
+   * draft the card and the artifact need comes from list-drafts.
    */
   public function testGetMessagesReturnsDraftToolCall(): void {
     $user = $this->createUser(['use oe ai assistant']);
@@ -665,7 +665,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
     $this->assertSame('drafting_draft_content', $messages[1]['toolCalls'][0]['function']['name']);
     $this->assertSame(['draft' => 'Draft 1.0', 'version' => '1.0'], $messages[1]['toolCalls'][0]['result']);
 
-    $drafts = $this->getTranscriptDrafts($session);
+    $drafts = $this->getSessionDrafts($session);
     $this->assertCount(1, $drafts);
     $this->assertIsString($drafts[0]['createdAt']);
     unset($drafts[0]['createdAt']);
@@ -673,11 +673,11 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
   }
 
   /**
-   * Tests that a failed run is in the drafts list, stored as it ended.
+   * Tests that list-drafts returns a failed run's record.
    *
    * The editor should see the same card during the run and after a reload,
-   * so get-messages returns the failed run's record too. It has no fields,
-   * so it isn't a draft the editor can open.
+   * so list-drafts returns the failed run too. It has no fields, so it isn't
+   * a draft the editor can open.
    */
   public function testGetMessagesReturnsFailedDraftRun(): void {
     $user = $this->createUser(['use oe ai assistant']);
@@ -737,7 +737,7 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
       'version' => '1.0',
     ], $messages[0]['toolCalls'][0]['result']);
 
-    $drafts = $this->getTranscriptDrafts($session);
+    $drafts = $this->getSessionDrafts($session);
     $this->assertCount(1, $drafts);
     unset($drafts[0]['createdAt']);
     $this->assertSame($draft, $drafts[0]);

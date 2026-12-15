@@ -157,9 +157,7 @@ final class DraftContentNode extends GroupDraftingNodeBase {
         return TRUE;
       });
 
-      // The tool result has no field values, so we send them in an event of
-      // their own. That's what shows the draft without a reload. After a
-      // reload the pane gets the stored draft from get-messages instead.
+      // The tool result has no field values, so they go out in an event.
       yield new CustomStreamEvent('drafted-fields', [
         'version' => $version,
         'callId' => $callId,
@@ -168,15 +166,12 @@ final class DraftContentNode extends GroupDraftingNodeBase {
         'groups' => array_values($progress),
         'error' => '',
         'fields' => $fields,
-        // Use the stored draft's timestamp, not the current time. After a
-        // reload the pane shows that timestamp, and the two should match.
+        // The stored time, so it matches after a reload.
         'createdAt' => date('c', $stored->getCreatedTime()),
       ]);
 
-      // Only give the model the draft's name. The agent re-sends its whole
-      // thread on every turn, so a full set of fields in the tool result
-      // would be paid for on every later request. The fields are kept on
-      // the stored draft.
+      // Only the name: the thread is re-sent every turn, so fields here
+      // would be paid for again on every later request.
       $result = ['draft' => sprintf('Draft %s', DraftVersion::normalize($version)), 'version' => $version];
     }
     catch (\Throwable $e) {
@@ -207,13 +202,10 @@ final class DraftContentNode extends GroupDraftingNodeBase {
         $progress[$failed]['error'] = $message;
       }
 
-      // A run that already stored its draft keeps it. A second record under
-      // the same version would be refused by the unique key.
+      // Keep a draft stored before the throw; a second one would break the
+      // unique key.
       if ($stored === NULL) {
-        // The editor reads the card again after a reload, so a run that
-        // failed is stored the way a run that worked is. Its status is
-        // "failed", which is how listDrafts() and getDraftContent() keep it
-        // out of the drafts the editor can open.
+        // Stored so its card survives a reload; the editor can't open it.
         $this->storeDraft($resources, [
           'version' => $version,
           'run' => $run,
@@ -222,8 +214,7 @@ final class DraftContentNode extends GroupDraftingNodeBase {
           'groups' => array_values($progress),
           'schemaGroups' => $groups,
           'fields' => [],
-          // A failure that belongs to no group has no row to carry it, so
-          // the record carries it for the header of the card.
+          // A failure outside any group has no row; the card header shows it.
           'error' => $failed === '' ? $message : '',
         ]);
       }

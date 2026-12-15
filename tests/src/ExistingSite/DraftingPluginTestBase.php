@@ -171,7 +171,7 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
   }
 
   /**
-   * Calls the get-messages action and returns its drafts list.
+   * Calls the list-drafts action and returns its drafts list.
    *
    * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
    *   The session whose drafts to load.
@@ -179,14 +179,14 @@ abstract class DraftingPluginTestBase extends ExistingSiteBase {
    * @return array
    *   The decoded drafts list.
    */
-  protected function getTranscriptDrafts(AiEditorialSessionInterface $session): array {
-    $result = $this->httpPost('/api/ai/plugins/drafting/get-messages', [
+  protected function getSessionDrafts(AiEditorialSessionInterface $session): array {
+    $result = $this->httpPost('/api/ai/plugins/drafting/list-drafts', [
       'sessionId' => $session->id(),
     ]);
     $this->assertEquals(200, $result['status'],
-      'get-messages should return 200. Body: ' . substr($result['body'], 0, 500));
+      'list-drafts should return 200. Body: ' . substr($result['body'], 0, 500));
     $decoded = json_decode($result['body'], TRUE);
-    return $decoded['drafts'] ?? [];
+    return $decoded['drafts'];
   }
 
   /**

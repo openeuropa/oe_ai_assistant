@@ -163,6 +163,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
     return parent::getActionMap() + [
       'chat' => $this->chat(...),
       'get-messages' => $this->getMessages(...),
+      'list-drafts' => $this->listDrafts(...),
       'set-tone' => $this->setTone(...),
       'set-template' => $this->setTemplate(...),
       'add-document' => $this->addDocument(...),
@@ -182,6 +183,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
     return parent::getRequestSchemas() + [
       'chat' => 'DraftingChatRequest',
       'get-messages' => 'GetMessagesRequest',
+      'list-drafts' => 'DraftingListDraftsRequest',
       'set-tone' => 'DraftingSetToneRequest',
       'set-template' => 'DraftingSetTemplateRequest',
       'add-document' => 'DraftingAddDocumentRequest',
@@ -419,18 +421,14 @@ class DraftingPlugin extends AiAssistantPluginBase {
   /**
    * Returns the user-visible transcript for the session.
    *
-   * Reads the editor's own thread off the Neuron store: every sub-agent
-   * thread a field group drafts in belongs to a different agent, so it is
-   * never in here. A drafting call keeps the bare {draft, version} result the
-   * model saw. The full drafts the card and the artifact need are returned
-   * separately, in `drafts`.
+   * Sub-agent threads belong to other agents, so they are never in here. A
+   * drafting call keeps the bare {draft, version} result; see list-drafts.
    *
    * @param \Symfony\Component\HttpFoundation\Request $request
    *   The incoming request.
    *
    * @return array
-   *   A `messages` list of {role, content} entries, and a `drafts` list of
-   *   every stored draft in version order, failed runs included.
+   *   A `messages` list of {role, content} entries.
    */
   public function getMessages(Request $request): array {
     $session = $this->loadSession($this->decodeJsonBody($request));
@@ -532,6 +530,22 @@ class DraftingPlugin extends AiAssistantPluginBase {
       $messages[] = $item;
     }
 
+    return ['messages' => $messages];
+  }
+
+  /**
+   * Lists every draft the session stored, failed runs included.
+   *
+   * @param \Symfony\Component\HttpFoundation\Request $request
+   *   The incoming request.
+   *
+   * @return array
+   *   A `drafts` list in version order, each the stored record plus its
+   *   `createdAt` time.
+   */
+  public function listDrafts(Request $request): array {
+    $session = $this->loadDraftingSession($this->decodeJsonBody($request));
+
     $drafts = array_map(
       static fn (AiEditorialDraftInterface $draft): array => $draft->getRecord() + [
         'createdAt' => date('c', $draft->getCreatedTime()),
@@ -539,7 +553,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
       $session->drafts(),
     );
 
-    return ['messages' => $messages, 'drafts' => $drafts];
+    return ['drafts' => $drafts];
   }
 
   /**
@@ -600,7 +614,7 @@ class DraftingPlugin extends AiAssistantPluginBase {
   }
 
   /**
-   * Loads the drafting session a feedback request names.
+   * Loads the drafting session a request names.
    *
    * @param array $body
    *   The decoded request body.
@@ -1001,9 +1015,8 @@ class DraftingPlugin extends AiAssistantPluginBase {
   /**
    * Turns a drafting or amending call that stored no draft into a failure.
    *
-   * A call with a version keeps its own result, since the frontend finds its
-   * draft in the `drafts` list. A call without one never stored a draft, so
-   * the failure we return here is the only thing its card can show.
+   * A call without a version stored no draft, so this failure is all its
+   * card can show.
    *
    * @param string $toolName
    *   The name of the settled call.

@@ -758,7 +758,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
-   * The transcript keeps the call's bare result and lists the draft beside it.
+   * The transcript keeps the call's bare result, and list-drafts has the draft.
    */
   public function testTranscriptCarriesTheSessionDrafts(): void {
     $owner = $this->createUser(['use oe ai assistant', 'view_update own sessions']);
@@ -774,7 +774,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
       $this->transcriptDraftCall($session),
     );
 
-    $drafts = $this->transcriptDrafts($session);
+    $drafts = $this->sessionDrafts($session);
     $this->assertCount(1, $drafts);
     $this->assertSame('1.0', $drafts[0]['version']);
     $this->assertSame('drafted', $drafts[0]['status']);
@@ -799,7 +799,7 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
     MockAiProvider::enqueue(new MockResponse(text: 'The main fields could not be drafted.'));
     $this->turn($session, 'Please draft it, go ahead.');
 
-    $drafts = $this->transcriptDrafts($session);
+    $drafts = $this->sessionDrafts($session);
     $this->assertCount(1, $drafts);
     $this->assertSame('1.0', $drafts[0]['version']);
     $this->assertSame('failed', $drafts[0]['status']);
@@ -826,22 +826,22 @@ class DraftingTurnTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
-   * Returns the drafts list from the get-messages response.
+   * Returns the drafts list from the list-drafts response.
    *
    * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
-   *   The session whose transcript to read.
+   *   The session whose drafts to read.
    *
    * @return array
-   *   The drafts list of the get-messages response.
+   *   The drafts list of the list-drafts response.
    */
-  private function transcriptDrafts(AiEditorialSessionInterface $session): array {
+  private function sessionDrafts(AiEditorialSessionInterface $session): array {
     $plugin = $this->container->get(AiAssistantPluginManager::class)
       ->createInstance('drafting');
     $request = Request::create('/', 'POST', content: json_encode([
       'sessionId' => (string) $session->id(),
     ]));
 
-    return $plugin->executeAction('get-messages', $request)['drafts'];
+    return $plugin->executeAction('list-drafts', $request)['drafts'];
   }
 
   /**

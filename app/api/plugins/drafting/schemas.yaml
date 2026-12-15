@@ -170,6 +170,58 @@ DraftingDocumentSnapshot:
           type: string
           description: Summary produced by the extraction pipeline; empty until available.
 
+DraftingDraftRecord:
+  type: object
+  description: >
+    A draft stored by a drafting or amending run. A drafting call's own
+    result only has the draft's name and version, so the card and the
+    artifact read the rest from here.
+  required:
+    - version
+    - status
+  properties:
+    version:
+      type: string
+      description: The version of the draft, as "major.minor".
+    run:
+      type: string
+      description: The ID of the run that wrote the draft.
+    status:
+      type: string
+      enum: [drafted, failed]
+      description: How the run ended. A failed run stores no fields.
+    context:
+      type: object
+      additionalProperties: true
+      description: >
+        What the editor had set up when the run started: tone, template and
+        documents.
+    groups:
+      type: array
+      description: The field groups the run drafted, with the status each reached.
+      items:
+        type: object
+        additionalProperties: true
+    schemaGroups:
+      type: array
+      description: The schema groups the draft was written against.
+      items:
+        type: object
+        additionalProperties: true
+    fields:
+      type: object
+      additionalProperties: true
+      description: The drafted field values, keyed by field name.
+    error:
+      type: string
+      description: The error of a run that failed outside any group; empty otherwise.
+    amends:
+      type: string
+      description: The version an amended draft was made from.
+    createdAt:
+      type: string
+      description: RFC 3339 time the draft was stored.
+
 DraftingAddDocumentRequest:
   type: object
   description: >
@@ -197,6 +249,28 @@ DraftingAddDocumentResponse:
   properties:
     document:
       $ref: "../../openapi.yaml#/components/schemas/DraftingDocument"
+
+DraftingListDraftsRequest:
+  type: object
+  required:
+    - sessionId
+  properties:
+    sessionId:
+      type: string
+      description: The editorial session whose drafts should be listed.
+
+DraftingListDraftsResponse:
+  type: object
+  required:
+    - drafts
+  properties:
+    drafts:
+      type: array
+      description: >
+        Every run of the session that stored a draft, failed ones included,
+        in version order.
+      items:
+        $ref: "../../openapi.yaml#/components/schemas/DraftingDraftRecord"
 
 DraftingListDocumentsRequest:
   type: object
