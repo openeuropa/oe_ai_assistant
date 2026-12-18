@@ -69,6 +69,18 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
   /**
    * {@inheritdoc}
    */
+  public function getArchivedDocuments(): array {
+    $allowed = array_map('strval', array_column($this->getDocuments(), 'id'));
+
+    return array_values(array_filter(
+      $this->brief()['archived'],
+      static fn (array $document): bool => !in_array((string) ($document['id'] ?? ''), $allowed, TRUE),
+    ));
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function getFieldGroups(): array {
     return $this->brief()['groups'];
   }
@@ -77,15 +89,27 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
    * {@inheritdoc}
    */
   public function withDraftContext(array $context): static {
-    $ids = array_map('strval', array_column((array) ($context['documents'] ?? []), 'id'));
+    $known = [];
+    foreach ([...$this->getDocuments(), ...$this->brief()['archived']] as $document) {
+      $known[(string) ($document['id'] ?? '')] = $document;
+    }
+
+    $documents = [];
+    foreach ((array) ($context['documents'] ?? []) as $recorded) {
+      $id = (string) ($recorded['id'] ?? '');
+      if (isset($known[$id])) {
+        $documents[$id] = $known[$id];
+      }
+    }
+    foreach ($this->getDocuments() as $document) {
+      $documents[(string) ($document['id'] ?? '')] ??= $document;
+    }
+
     $session = clone $this;
     $session->brief = [
       'tone' => $context['tone'] ?? NULL,
       'template' => $context['template'] ?? NULL,
-      'documents' => array_values(array_filter(
-        $this->getDocuments(),
-        static fn (array $document): bool => in_array((string) ($document['id'] ?? ''), $ids, TRUE),
-      )),
+      'documents' => array_values($documents),
     ] + $this->brief();
 
     return $session;
@@ -242,6 +266,7 @@ class ContentCreationSession extends AiEditorialSession implements ContentCreati
         : \Drupal::service(AiEditorialContextInterface::class)->getTone($toneId),
       'template' => $template === NULL ? NULL : ['id' => $template->id(), 'label' => $template->label()],
       'documents' => \Drupal::service(ContextDocumentRepository::class)->describe($this),
+      'archived' => \Drupal::service(ContextDocumentRepository::class)->describeArchived($this),
       'groups' => $schemaProvider->groups(self::ENTITY_TYPE_ID, $bundle, $template?->id()),
     ];
   }

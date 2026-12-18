@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\Service\Drafting;
 
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Field\TypedData\FieldItemDataDefinition;
 use Drupal\Core\File\FileExists;
@@ -24,7 +25,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * A document is a media entity that references its editorial session, the
  * way a conversation message references its host. Adding a document creates
- * a media entity and an activity entry, and removing one deletes the media
+ * a media entity and an activity entry, and removing one archives the media
  * entity and adds a second entry. Each call writes its own rows, so
  * concurrent uploads never write the same row and need no lock. Concrete
  * repositories only declare the storage details of their document category
@@ -36,6 +37,14 @@ abstract class DocumentRepositoryBase implements DocumentRepositoryInterface {
    * The media field referencing the owning editorial session.
    */
   public const string SESSION_FIELD = 'oe_ai_session';
+
+  /**
+   * The media field recording when the editor removed the document.
+   *
+   * A removed document is archived, not deleted: a draft that used it can
+   * still be amended from it. Empty while the document is attached.
+   */
+  public const string ARCHIVED_FIELD = 'oe_ai_archived';
 
   /**
    * Constructs the repository.
@@ -50,6 +59,8 @@ abstract class DocumentRepositoryBase implements DocumentRepositoryInterface {
    *   The logger channel.
    * @param \Drupal\oe_ai_assistant\Service\Drafting\DocumentExtractionProcessorInterface $processor
    *   The extraction processor behind the extract action.
+   * @param \Drupal\Component\Datetime\TimeInterface $time
+   *   The time service.
    */
   public function __construct(
     protected readonly EntityTypeManagerInterface $entityTypeManager,
@@ -58,6 +69,7 @@ abstract class DocumentRepositoryBase implements DocumentRepositoryInterface {
     #[Autowire(service: 'logger.channel.oe_ai_assistant')]
     protected readonly LoggerInterface $logger,
     protected readonly DocumentExtractionProcessorInterface $processor,
+    protected readonly TimeInterface $time,
   ) {}
 
   /**
@@ -127,7 +139,7 @@ abstract class DocumentRepositoryBase implements DocumentRepositoryInterface {
    * {@inheritdoc}
    */
   public function list(AiEditorialSessionInterface $session): array {
-    return array_map($this->serialize(...), $this->loadAll($session));
+    return array_map($this->serialize(...), $this->loadDocuments($session, FALSE));
   }
 
   /**
@@ -135,30 +147,25 @@ abstract class DocumentRepositoryBase implements DocumentRepositoryInterface {
    */
   public function remove(AiEditorialSessionInterface $session, string $documentId): void {
     $media = $this->loadOwned($session, $documentId);
-    // Deleting the document takes its file with it, and the name we
-    // record lives on the file. So we read the name before the delete.
-    $filename = $this->getFilename($media);
-    $this->deleteDocument($media);
+    $media->set(self::ARCHIVED_FIELD, $this->time->getRequestTime());
+    $media->setNewRevision(FALSE);
+    $media->save();
 
-    $session->recordActivity(ActivityType::DocumentRemoved, 'Document "%s" removed.', [$filename]);
+    $session->recordActivity(ActivityType::DocumentRemoved, 'Document "%s" removed.', [$this->getFilename($media)]);
   }
 
   /**
    * {@inheritdoc}
    */
   public function describe(AiEditorialSessionInterface $session): array {
-    $documents = [];
-    foreach ($this->loadAll($session) as $media) {
-      $extract = trim((string) ($media->get(DocumentExtractionProcessorInterface::EXTRACT_FIELD)->value ?? ''));
-      $documents[] = $this->serialize($media) + [
-        'category' => $this->getCategory(),
-        'filename' => $this->getFilename($media),
-        'summary' => trim((string) ($media->get(DocumentExtractionProcessorInterface::SUMMARY_FIELD)->value ?? '')),
-        'extract' => $extract === '' ? NULL : $extract,
-      ];
-    }
+    return array_map($this->describeMedia(...), $this->loadDocuments($session, FALSE));
+  }
 
-    return $documents;
+  /**
+   * {@inheritdoc}
+   */
+  public function describeArchived(AiEditorialSessionInterface $session): array {
+    return array_map($this->describeMedia(...), $this->loadDocuments($session, TRUE));
   }
 
   /**
@@ -172,7 +179,7 @@ abstract class DocumentRepositoryBase implements DocumentRepositoryInterface {
    * {@inheritdoc}
    */
   public function deleteForSession(AiEditorialSessionInterface $session): void {
-    foreach ($this->loadAll($session) as $media) {
+    foreach ($this->loadDocuments($session, NULL) as $media) {
       $this->deleteDocument($media);
     }
   }
@@ -189,20 +196,32 @@ abstract class DocumentRepositoryBase implements DocumentRepositoryInterface {
   /**
    * Loads the documents of a session in upload order.
    *
+   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
+   *   The session whose documents to load.
+   * @param bool|null $archived
+   *   TRUE for archived documents only, FALSE for attached ones only, NULL
+   *   for both.
+   *
    * @return \Drupal\media\MediaInterface[]
    *   The document media entities.
    */
-  private function loadAll(AiEditorialSessionInterface $session): array {
+  private function loadDocuments(AiEditorialSessionInterface $session, ?bool $archived): array {
     if ($session->isNew()) {
       return [];
     }
     $storage = $this->entityTypeManager->getStorage('media');
-    $ids = $storage->getQuery()
+    $query = $storage->getQuery()
       ->accessCheck(FALSE)
       ->condition('bundle', $this->getMediaBundle())
       ->condition(self::SESSION_FIELD, (int) $session->id())
-      ->sort('mid')
-      ->execute();
+      ->sort('mid');
+    if ($archived === TRUE) {
+      $query->exists(self::ARCHIVED_FIELD);
+    }
+    elseif ($archived === FALSE) {
+      $query->notExists(self::ARCHIVED_FIELD);
+    }
+    $ids = $query->execute();
 
     return array_values(array_filter(
       $storage->loadMultiple($ids),
@@ -211,16 +230,17 @@ abstract class DocumentRepositoryBase implements DocumentRepositoryInterface {
   }
 
   /**
-   * Loads a document only when it belongs to the session.
+   * Loads a document only when it is attached to the session.
    *
    * @throws \Drupal\oe_ai_assistant\Exception\ActionException
-   *   When the document does not exist or belongs elsewhere.
+   *   When the document does not exist, belongs elsewhere or is archived.
    */
   private function loadOwned(AiEditorialSessionInterface $session, string $documentId): MediaInterface {
     $media = $this->entityTypeManager->getStorage('media')->load($documentId);
     if ($media instanceof MediaInterface
       && $media->bundle() === $this->getMediaBundle()
       && (string) $media->get(self::SESSION_FIELD)->target_id === (string) $session->id()
+      && $media->get(self::ARCHIVED_FIELD)->isEmpty()
     ) {
       return $media;
     }
@@ -229,6 +249,26 @@ abstract class DocumentRepositoryBase implements DocumentRepositoryInterface {
       'The document does not belong to this editorial session.',
       404,
     );
+  }
+
+  /**
+   * Describes a document media entity for the drafting agents.
+   *
+   * @param \Drupal\media\MediaInterface $media
+   *   The document media entity.
+   *
+   * @return array
+   *   The serialized item plus category, filename, summary and extract.
+   */
+  private function describeMedia(MediaInterface $media): array {
+    $extract = trim((string) ($media->get(DocumentExtractionProcessorInterface::EXTRACT_FIELD)->value ?? ''));
+
+    return $this->serialize($media) + [
+      'category' => $this->getCategory(),
+      'filename' => $this->getFilename($media),
+      'summary' => trim((string) ($media->get(DocumentExtractionProcessorInterface::SUMMARY_FIELD)->value ?? '')),
+      'extract' => $extract === '' ? NULL : $extract,
+    ];
   }
 
   /**

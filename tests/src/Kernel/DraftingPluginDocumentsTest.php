@@ -17,6 +17,7 @@ use Drupal\oe_ai_assistant\Service\RequestValidator;
 use Drupal\file\Upload\InputStreamUploadedFile;
 use Drupal\file\Upload\UploadedFileInterface;
 use Drupal\oe_ai_assistant\Service\Drafting\ContextDocumentRepository;
+use Drupal\oe_ai_assistant\Service\Drafting\DocumentRepositoryBase;
 use Drupal\oe_ai_assistant_test\Plugin\AiProvider\MockAiProvider;
 use Drupal\oe_ai_assistant_test\Plugin\AiProvider\MockResponse;
 use GuzzleHttp\Psr7\Response;
@@ -131,12 +132,12 @@ class DraftingPluginDocumentsTest extends AiEditorialSessionKernelTestBase {
     $removeResponse = $plugin->executeAction('remove-document', $removeRequest);
 
     $this->assertSame(['status' => 'ok'], $removeResponse);
-    $this->assertSessionHasNoDocuments($session->id());
-    $this->assertNull($this->container->get('entity_type.manager')->getStorage('media')->load($documentId));
-    $this->assertNull($this->container->get('entity_type.manager')->getStorage('file')->load($file->id()));
+    $this->assertSame([], $plugin->executeAction('list-documents', $listRequest)['documents']);
+    // Removing archives the document: the media and its file stay, so a
+    // draft that used it can still be amended from it.
+    $this->assertDocumentIsArchived($documentId);
+    $this->assertNotNull($this->container->get('entity_type.manager')->getStorage('file')->load($file->id()));
 
-    // Removing a document deletes its media entity, so the activity entry
-    // is the only place that still names the file.
     $entries = $session->getLatestActivity(100);
     $this->assertSame([
       'Document "brief.txt" attached.',
@@ -193,8 +194,7 @@ class DraftingPluginDocumentsTest extends AiEditorialSessionKernelTestBase {
     $removePayload = json_decode($removeResponse->getContent(), TRUE, 512, JSON_THROW_ON_ERROR);
 
     $this->assertSame(['status' => 'ok'], $removePayload);
-    $this->assertSessionHasNoDocuments($session->id());
-    $this->assertNull($this->container->get('entity_type.manager')->getStorage('media')->load($documentId));
+    $this->assertDocumentIsArchived($documentId);
   }
 
   /**
@@ -683,6 +683,17 @@ class DraftingPluginDocumentsTest extends AiEditorialSessionKernelTestBase {
       ->count()
       ->execute();
     $this->assertSame(0, (int) $count);
+  }
+
+  /**
+   * Asserts the document still exists, marked as archived.
+   */
+  private function assertDocumentIsArchived(string|int $documentId): void {
+    $storage = $this->container->get('entity_type.manager')->getStorage('media');
+    $storage->resetCache([$documentId]);
+    $media = $storage->load($documentId);
+    $this->assertInstanceOf(MediaInterface::class, $media);
+    $this->assertFalse($media->get(DocumentRepositoryBase::ARCHIVED_FIELD)->isEmpty());
   }
 
   /**

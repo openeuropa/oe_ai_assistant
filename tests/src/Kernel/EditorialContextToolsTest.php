@@ -405,6 +405,60 @@ class EditorialContextToolsTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
+   * The archived documents tool lists only ID, title and summary.
+   *
+   * The drafter checks its instructions against these summaries to catch a
+   * subject that came from a removed document. It doesn't need the full
+   * text, so the tool doesn't return it.
+   */
+  public function testArchivedDocumentsToolListsOnlyOffLimitsDocuments(): void {
+    $session = $this->stubbedSession(NULL, [
+      self::document('1', 'done', 'Live text.', 'About rail.'),
+    ], [
+      self::document('2', 'done', 'Full text.', 'About fishing.'),
+    ]);
+
+    $json = $this->archivedDocumentsTool($session);
+    $result = json_decode($json, TRUE);
+
+    $this->assertSame([
+      ['id' => '2', 'title' => 'Document 2', 'summary' => 'About fishing.'],
+    ], $result['documents']);
+    $this->assertStringNotContainsString('Full text.', $json);
+    $this->assertStringNotContainsString('doc-2.pdf', $json);
+  }
+
+  /**
+   * The archived documents tool reports an empty list when none is archived.
+   */
+  public function testArchivedDocumentsToolReportsNoneArchived(): void {
+    $session = $this->stubbedSession(NULL, [self::document('1', 'done', 'Live text.', 'About rail.')]);
+
+    $this->assertSame(['documents' => []], json_decode($this->archivedDocumentsTool($session), TRUE));
+  }
+
+  /**
+   * The editorial agent never gets the archived documents tool.
+   *
+   * Its tool results stay in the editorial thread and are re-sent on every
+   * turn, so the archived summaries would bring removed documents back.
+   */
+  public function testEditorialAgentHasNoArchivedDocumentsTool(): void {
+    $this->enableModules(['entity_reference_revisions', 'paragraphs', 'link', 'inline_entity_form']);
+    $this->installEntitySchema('paragraph');
+    $this->config('ai.settings')
+      ->set('default_providers', ['chat_with_tools' => ['provider_id' => 'mock_ai', 'model_id' => 'mock-model']])
+      ->save();
+    $session = $this->createSession($this->createUser());
+
+    $agent = $this->container->get(NeuronAgentManagerInterface::class)
+      ->createAgent('editorial', ['session' => $session]);
+
+    $names = array_map(static fn ($tool) => $tool->getName(), $agent->getTools());
+    $this->assertNotContains('context_get_archived_documents', $names);
+  }
+
+  /**
    * Tests that the documents tool reports a summary or a status note.
    */
   public function testSessionDocumentsToolReportsSummaryOrStatusNote(): void {
@@ -505,6 +559,18 @@ class EditorialContextToolsTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
+   * Builds the archived documents tool bound to the session, and calls it.
+   */
+  private function archivedDocumentsTool(AiEditorialSessionInterface $session): string {
+    $tool = $this->container->get(NeuronToolManagerInterface::class)->createTool(
+      'context_get_archived_documents',
+      ['session' => $session],
+    );
+
+    return (string) $tool();
+  }
+
+  /**
    * Builds the session documents tool bound to the session, and calls it.
    */
   private function sessionDocumentsTool(AiEditorialSessionInterface $session): string {
@@ -519,12 +585,13 @@ class EditorialContextToolsTest extends AiEditorialSessionKernelTestBase {
   /**
    * Builds a session with a stubbed tone and document set.
    */
-  private function stubbedSession(?array $tone, array $documents): AiEditorialSessionInterface {
+  private function stubbedSession(?array $tone, array $documents, array $archived = []): AiEditorialSessionInterface {
     $tones = $this->createMock(AiEditorialContextInterface::class);
     $tones->method('getTone')->willReturn($tone ?? []);
     $this->container->set(AiEditorialContext::class, $tones);
     $repository = $this->createMock(DocumentRepositoryInterface::class);
     $repository->method('describe')->willReturn($documents);
+    $repository->method('describeArchived')->willReturn($archived);
     $this->container->set(ContextDocumentRepository::class, $repository);
 
     $session = $this->createSession($this->createUser());

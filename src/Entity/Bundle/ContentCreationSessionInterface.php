@@ -70,6 +70,17 @@ interface ContentCreationSessionInterface extends AiEditorialSessionInterface {
   public function getDocument(string $id): ?array;
 
   /**
+   * Returns the archived documents this session must not draft from.
+   *
+   * On a copy from withDraftContext(), archived documents the draft used are
+   * back in getDocuments(), so they're left out here.
+   *
+   * @return array
+   *   The descriptors, in the same shape as getDocuments(), in upload order.
+   */
+  public function getArchivedDocuments(): array;
+
+  /**
    * Returns the schema groups a new draft must match.
    *
    * @return array
@@ -81,7 +92,9 @@ interface ContentCreationSessionInterface extends AiEditorialSessionInterface {
   /**
    * Returns a copy using the tone, template and documents a draft recorded.
    *
-   * Documents no longer attached are left out.
+   * The copy gets the documents the draft recorded, even ones archived
+   * since, followed by any attached document the draft didn't record. A
+   * recorded document that has since been deleted is skipped.
    *
    * @param array $context
    *   The context the draft recorded: tone, template and documents.

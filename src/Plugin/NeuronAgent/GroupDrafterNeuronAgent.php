@@ -22,7 +22,12 @@ use NeuronAI\Providers\AIProviderInterface;
   label: new TranslatableMarkup('Field group drafter'),
   description: new TranslatableMarkup('Writes the values of one field group against its JSON schema.'),
   operation_type: 'chat_with_structured_response',
-  tools: ['context_get_session_documents', 'context_read_document', 'context_get_session_activity'],
+  tools: [
+    'context_get_session_documents',
+    'context_read_document',
+    'context_get_archived_documents',
+    'context_get_session_activity',
+  ],
   context_definitions: [
     'session' => new EntityContextDefinition(
       data_type: 'entity:ai_editorial_session',
@@ -86,8 +91,10 @@ final class GroupDrafterNeuronAgent extends EditorialSessionAgentBase {
     to draft it from, and they were written before this call: a subject
     they name may belong to a document the editor has since removed. When
     they name one no attached document covers, call
-    context_get_session_activity to ask what happened to it, and leave
-    the subject out of what you write. Say nothing about why.
+    context_get_archived_documents to see the documents the editor
+    removed. When the subject matches one of them, leave it out of what
+    you write. If none matches, call context_get_session_activity to
+    ask what happened to it. Say nothing about why.
 
     Every field value is an array of items, each item an object with
     the property keys the schema lists, for example

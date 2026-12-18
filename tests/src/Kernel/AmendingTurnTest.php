@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Drupal\Tests\oe_ai_assistant\Kernel;
 
 use Drupal\ai_neuron\Agent\NeuronAgentManagerInterface;
+use Drupal\ai_neuron\Tools\NeuronToolManagerInterface;
 use Drupal\file\Entity\File;
 use Drupal\media\Entity\Media;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
+use Drupal\oe_ai_assistant\Entity\Bundle\ContentCreationSessionInterface;
+use Drupal\oe_ai_assistant\Service\Drafting\ContextDocumentRepository;
 use Drupal\oe_ai_assistant_test\Plugin\AiProvider\MockAiProvider;
 use Drupal\oe_ai_assistant_test\Plugin\AiProvider\MockResponse;
 use Drupal\taxonomy\Entity\Term;
@@ -242,9 +245,12 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
   }
 
   /**
-   * The draft context leaves out documents attached after the draft.
+   * The draft context adds documents attached after the draft.
+   *
+   * An amend may use what the editor attached since, for example "add the
+   * figures from the new document", on top of what the draft used.
    */
-  public function testDraftContextLeavesOutLaterDocuments(): void {
+  public function testDraftContextAddsLaterDocuments(): void {
     $this->installSchema('file', ['file_usage']);
     $session = $this->createSession($this->createUser());
     $drafted = $this->attachDocument($session, 'drafted.txt');
@@ -253,15 +259,107 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
       'template' => NULL,
       'documents' => [['id' => $drafted->id()]],
     ];
-    $this->attachDocument($session, 'later.txt');
+    $later = $this->attachDocument($session, 'later.txt');
 
-    $draftSession = $this->container->get('entity_type.manager')
-      ->getStorage('ai_editorial_session')
-      ->loadUnchanged($session->id())
-      ->withDraftContext($context);
+    $draftSession = $this->reloadSession($session)->withDraftContext($context);
 
-    $this->assertSame([(string) $drafted->id()], array_map('strval', array_column($draftSession->getDocuments(), 'id')));
+    $this->assertSame(
+      [(string) $drafted->id(), (string) $later->id()],
+      $this->documentIds($draftSession->getDocuments()),
+    );
     $this->assertSame('Formal', $draftSession->getTone()['label']);
+  }
+
+  /**
+   * The draft context brings back a document archived after the draft.
+   */
+  public function testDraftContextBringsBackArchivedSnapshotDocuments(): void {
+    $this->installSchema('file', ['file_usage']);
+    $session = $this->createSession($this->createUser());
+    $kept = $this->attachDocument($session, 'kept.txt');
+    $archived = $this->attachDocument($session, 'archived.txt');
+    $context = [
+      'tone' => NULL,
+      'template' => NULL,
+      'documents' => [['id' => $kept->id()], ['id' => $archived->id()]],
+    ];
+    $this->archive($session, $archived);
+
+    $draftSession = $this->reloadSession($session)->withDraftContext($context);
+
+    $this->assertSame(
+      [(string) $kept->id(), (string) $archived->id()],
+      $this->documentIds($draftSession->getDocuments()),
+    );
+    $this->assertSame([], $draftSession->getArchivedDocuments());
+  }
+
+  /**
+   * An archived document the draft never used stays off limits.
+   */
+  public function testDraftContextKeepsUnusedArchivedDocumentsOffLimits(): void {
+    $this->installSchema('file', ['file_usage']);
+    $session = $this->createSession($this->createUser());
+    $used = $this->attachDocument($session, 'used.txt');
+    $unused = $this->attachDocument($session, 'unused.txt');
+    $this->archive($session, $unused);
+    $context = [
+      'tone' => NULL,
+      'template' => NULL,
+      'documents' => [['id' => $used->id()]],
+    ];
+
+    $draftSession = $this->reloadSession($session)->withDraftContext($context);
+
+    $this->assertSame([(string) $used->id()], $this->documentIds($draftSession->getDocuments()));
+    $this->assertSame([(string) $unused->id()], $this->documentIds($draftSession->getArchivedDocuments()));
+  }
+
+  /**
+   * A snapshot document that no longer exists at all is skipped.
+   *
+   * Removing a document used to delete it, so drafts stored back then can
+   * name a document that no longer exists.
+   */
+  public function testDraftContextSkipsSnapshotDocumentsThatNoLongerExist(): void {
+    $this->installSchema('file', ['file_usage']);
+    $session = $this->createSession($this->createUser());
+    $live = $this->attachDocument($session, 'live.txt');
+    $context = [
+      'tone' => NULL,
+      'template' => NULL,
+      'documents' => [['id' => '999999']],
+    ];
+
+    $draftSession = $this->reloadSession($session)->withDraftContext($context);
+
+    $this->assertSame([(string) $live->id()], $this->documentIds($draftSession->getDocuments()));
+  }
+
+  /**
+   * A session that isn't a draft copy lists only attached documents.
+   *
+   * The editorial agent calls context_get_session_documents too, and its
+   * tool results stay in the editorial thread, so archived documents
+   * mustn't show up there.
+   */
+  public function testPlainSessionListsOnlyLiveDocuments(): void {
+    $this->installSchema('file', ['file_usage']);
+    $session = $this->createSession($this->createUser());
+    $live = $this->attachDocument($session, 'live.txt');
+    $archived = $this->attachDocument($session, 'archived.txt');
+    $this->archive($session, $archived);
+
+    $fresh = $this->reloadSession($session);
+
+    $this->assertSame([(string) $live->id()], $this->documentIds($fresh->getDocuments()));
+    $this->assertSame([(string) $archived->id()], $this->documentIds($fresh->getArchivedDocuments()));
+    $tool = $this->container->get(NeuronToolManagerInterface::class)->createTool(
+      'context_get_session_documents',
+      ['session' => $fresh],
+    );
+    $listed = json_decode((string) $tool(), TRUE)['documents'];
+    $this->assertSame([(string) $live->id()], $this->documentIds($listed));
   }
 
   /**
@@ -375,6 +473,32 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
       $session->conversationToolResults()[0]['result'],
     );
     $this->assertSame([], $session->listDrafts());
+  }
+
+  /**
+   * Removes a document the way the editor does, which archives it.
+   */
+  private function archive(AiEditorialSessionInterface $session, Media $media): void {
+    $this->container->get(ContextDocumentRepository::class)->remove($session, (string) $media->id());
+  }
+
+  /**
+   * Loads the session again, so it doesn't reuse documents it cached.
+   */
+  private function reloadSession(AiEditorialSessionInterface $session): ContentCreationSessionInterface {
+    $fresh = $this->container->get('entity_type.manager')
+      ->getStorage('ai_editorial_session')
+      ->loadUnchanged($session->id());
+    $this->assertInstanceOf(ContentCreationSessionInterface::class, $fresh);
+
+    return $fresh;
+  }
+
+  /**
+   * Returns the IDs of the document descriptors, as strings.
+   */
+  private function documentIds(array $documents): array {
+    return array_map('strval', array_column($documents, 'id'));
   }
 
   /**

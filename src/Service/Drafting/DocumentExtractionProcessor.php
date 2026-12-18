@@ -352,6 +352,14 @@ final class DocumentExtractionProcessor implements DocumentExtractionProcessorIn
    */
   private function transition(MediaInterface $media, string $transitionId): void {
     $this->stateItem($media)->applyTransitionById($transitionId);
+    // After the slow Tika and summary calls, $media is still the copy we
+    // loaded at claim time. If the editor removed the document in between,
+    // saving that copy would clear oe_ai_archived and bring the document
+    // back, so we copy the stored value over first.
+    $fresh = $media->hasField(DocumentRepositoryBase::ARCHIVED_FIELD) ? $this->reload($media) : NULL;
+    if ($fresh !== NULL) {
+      $media->set(DocumentRepositoryBase::ARCHIVED_FIELD, $fresh->get(DocumentRepositoryBase::ARCHIVED_FIELD)->value);
+    }
     $media->setNewRevision(FALSE);
     $media->save();
   }
