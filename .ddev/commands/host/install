@@ -20,16 +20,22 @@ echo "Configuring the private file system path..."
 ddev exec 'mkdir -p web/sites/default/files/private'
 ddev exec 'grep -q "sites/default/files/private" web/sites/default/settings.php 2>/dev/null || echo "\$settings[\"file_private_path\"] = \"sites/default/files/private\";" >> web/sites/default/settings.php'
 
-echo "Installing and setting Seven as default and admin theme..."
-ddev drush theme:install seven -y
-ddev drush config:set system.theme default seven -y
-ddev drush config:set system.theme admin seven -y
+echo "Setting Olivero as default theme and Default Admin (light) as admin theme..."
+ddev drush theme:install olivero default_admin -y
+ddev drush config:set system.theme default olivero -y
+ddev drush config:set system.theme admin default_admin -y
+ddev drush config:set default_admin.settings enable_dark_mode 0 -y
 
-echo "Enabling toolbar and field_ui..."
-ddev drush en toolbar field_ui -y
+echo "Enabling navigation and field_ui..."
+ddev drush en navigation field_ui -y
 
 echo "Enabling oe_ai_assistant and test module..."
 ddev drush en oe_ai_assistant oe_ai_assistant_test -y
+
+echo "Applying the content review recipes (enables oe_ai_assistant_content_review)..."
+for recipe in accessibility seo; do
+  ddev drush recipe "/var/www/html/modules/oe_ai_assistant_content_review/recipes/oe_ai_assistant_content_review_$recipe"
+done
 
 echo "Setting admin password..."
 ddev drush user:password admin admin
