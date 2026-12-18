@@ -14,6 +14,7 @@ use Drupal\schema_builder\Schema\ItemNode;
  * Removes the bundles of a reference that the chosen template does not name.
  */
 #[FieldItemSchemaBuilder(
+  requires: [Drafting::class, TemplateIndex::class],
   field_type: 'entity_reference_revisions',
   weight: 60,
 )]
@@ -23,8 +24,8 @@ final class TemplateBundlesBuilder extends FieldItemSchemaBuilderBase {
    * {@inheritdoc}
    */
   protected function build(ItemContext $context, ItemNode $item): ItemNode {
-    $template = $context->parameters['template'] ?? NULL;
-    if (!$template instanceof TemplateIndex || !$item->isChoice()) {
+    $template = $context->option(TemplateIndex::class);
+    if (!$item->isChoice()) {
       return $item;
     }
 
@@ -33,7 +34,7 @@ final class TemplateBundlesBuilder extends FieldItemSchemaBuilderBase {
       static fn (BundleNode $choice): bool => $template->covers($choice->entityTypeId, $choice->bundle),
     ));
 
-    // A template that names none of the bundles keeps all of them.
+    // When the template names none of the bundles, the item keeps all of them.
     return $kept === [] ? $item : $item->withChoices($kept);
   }
 

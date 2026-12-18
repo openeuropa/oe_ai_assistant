@@ -115,6 +115,9 @@ class SchemaBuilderTest extends KernelTestBase {
                         },
                         "summary": {
                             "type": "string"
+                        },
+                        "format": {
+                            "type": "string"
                         }
                     },
                     "additionalProperties": false,

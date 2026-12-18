@@ -8,6 +8,7 @@ use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\oe_ai_assistant\AiDraftingTemplateInterface;
 use Drupal\oe_ai_assistant\Exception\DraftingTemplateException;
+use Drupal\oe_ai_assistant\SchemaBuilder\Drafting;
 use Drupal\oe_ai_assistant\SchemaBuilder\TemplateIndex;
 use Drupal\schema_builder\SchemaBuilderInterface;
 
@@ -28,11 +29,12 @@ class DraftingSchemaProvider implements DraftingSchemaProviderInterface {
    */
   public function groups(string $entityTypeId, string $bundle, ?string $templateId = NULL): array {
     $template = $this->resolveTemplate($entityTypeId, $bundle, $templateId);
-    $parameters = $template === NULL
-      ? []
-      : ['template' => new TemplateIndex($this->defaultsResolver, $template)];
+    $options = [new Drafting()];
+    if ($template !== NULL) {
+      $options[] = new TemplateIndex($this->defaultsResolver, $template);
+    }
 
-    $schema = $this->schemaBuilder->get($entityTypeId, $bundle, $parameters);
+    $schema = $this->schemaBuilder->get($entityTypeId, $bundle, $options);
 
     return $this->split($entityTypeId, $bundle, $schema);
   }

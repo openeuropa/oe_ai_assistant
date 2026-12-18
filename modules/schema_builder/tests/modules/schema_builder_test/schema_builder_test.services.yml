@@ -4,3 +4,6 @@ services:
     autowire: true
 
   Drupal\schema_builder_test\SchemaBuilder\LinkUriBuilder: {}
+  Drupal\schema_builder_test\SchemaBuilder\MarkerDescriptionBuilder: {}
+  Drupal\schema_builder_test\SchemaBuilder\UsesDescriptionBuilder: {}
+  Drupal\schema_builder_test\SchemaBuilder\BothDescriptionBuilder: {}

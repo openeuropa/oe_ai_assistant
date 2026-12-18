@@ -21,6 +21,7 @@ use Drupal\schema_builder\Schema\PropertyNode;
 #[FieldSchemaBuilder(
   entity_type: 'node',
   field_name: 'langcode',
+  requires: Drafting::class,
   weight: 30,
 )]
 final class LangcodeBuilder extends FieldSchemaBuilderBase {

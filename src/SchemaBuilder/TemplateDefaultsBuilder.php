@@ -17,6 +17,7 @@ use Drupal\schema_builder\Schema\PropertyNode;
  * A constant is part of the schema, so the validation checks the value.
  */
 #[FieldSchemaBuilder(
+  requires: [Drafting::class, TemplateIndex::class],
   weight: 40,
 )]
 final class TemplateDefaultsBuilder extends FieldSchemaBuilderBase {
@@ -25,10 +26,7 @@ final class TemplateDefaultsBuilder extends FieldSchemaBuilderBase {
    * {@inheritdoc}
    */
   protected function build(FieldContext $context, FieldNode $field): ?FieldNode {
-    $template = $context->parameters['template'] ?? NULL;
-    if (!$template instanceof TemplateIndex) {
-      return $field;
-    }
+    $template = $context->option(TemplateIndex::class);
 
     // A choice has no columns to set.
     if ($field->item->isChoice()) {
@@ -50,12 +48,12 @@ final class TemplateDefaultsBuilder extends FieldSchemaBuilderBase {
     return $field
       ->withItem(static function (ItemNode $item) use ($values): ItemNode {
         foreach ($values as $column => $value) {
-          // An earlier rule can remove a column, for example the text format.
-          // The template value is not used for a removed column.
+          // An earlier rule can remove the "format" column of a text field.
+          // The template gives no value to a removed column.
           if (!$item->hasProperty($column)) {
             continue;
           }
-          // The template value replaces a constant that an earlier rule set.
+          // The value replaces a constant that an earlier rule set.
           $item = $item->withProperty(
             $column,
             static fn (PropertyNode $property): PropertyNode => $property->withoutConst()->withConst($value),

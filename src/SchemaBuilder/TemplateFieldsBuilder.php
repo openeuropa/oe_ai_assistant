@@ -14,6 +14,7 @@ use Drupal\schema_builder\Schema\FieldNode;
  * Removes the fields that the chosen template does not name.
  */
 #[FieldSchemaBuilder(
+  requires: [Drafting::class, TemplateIndex::class],
   weight: -40,
 )]
 final class TemplateFieldsBuilder extends FieldSchemaBuilderBase {
@@ -26,19 +27,16 @@ final class TemplateFieldsBuilder extends FieldSchemaBuilderBase {
    * {@inheritdoc}
    */
   protected function build(FieldContext $context, FieldNode $field): ?FieldNode {
-    $template = $context->parameters['template'] ?? NULL;
-    if (!$template instanceof TemplateIndex) {
-      return $field;
-    }
+    $template = $context->option(TemplateIndex::class);
 
-    // A template can name a reference field without the fields of its
-    // paragraph types. The fields of a bundle that the template does not
-    // name stay in the schema.
+    // A template can name a reference field and none of the fields of its
+    // paragraph types. This builder then leaves the fields of those bundles
+    // unchanged.
     if (!$template->covers($context->entityTypeId, $context->bundle)) {
       return $field;
     }
 
-    // The bundle field and the fields in PINNED stay in the schema. Other
+    // This builder keeps the bundle field and the PINNED fields. Other
     // builders set a constant on them.
     $bundleKey = $this->entityTypeManager
       ->getDefinition($context->entityTypeId)

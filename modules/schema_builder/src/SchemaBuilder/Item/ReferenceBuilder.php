@@ -40,7 +40,7 @@ final class ReferenceBuilder extends FieldItemSchemaBuilderBase {
     $choices = [];
     foreach (array_keys($bundles) as $bundle) {
       // The builder returns NULL for a bundle that is already being walked.
-      $choice = $this->schemaBuilder->bundle($targetType, $bundle, $context->parameters);
+      $choice = $this->schemaBuilder->bundle($targetType, $bundle, $context->options->all());
       if ($choice !== NULL) {
         $choices[] = $choice;
       }

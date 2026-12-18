@@ -28,8 +28,8 @@ final class PropertyContext extends FieldContext {
    * @param array $constraints
    *   Constraint options keyed by constraint name, from the property
    *   definition and from the ComplexData constraints of the field item.
-   * @param array $parameters
-   *   What the caller of SchemaBuilder::get() passed in.
+   * @param \Drupal\schema_builder\Context\Options $options
+   *   The options the caller passed to the schema builder.
    */
   public function __construct(
     string $entityTypeId,
@@ -38,9 +38,9 @@ final class PropertyContext extends FieldContext {
     public readonly string $propertyName,
     public readonly DataDefinitionInterface $propertyDefinition,
     array $constraints,
-    array $parameters = [],
+    Options $options,
   ) {
-    parent::__construct($entityTypeId, $bundle, $fieldDefinition, $constraints, $parameters);
+    parent::__construct($entityTypeId, $bundle, $fieldDefinition, $constraints, $options);
   }
 
 }

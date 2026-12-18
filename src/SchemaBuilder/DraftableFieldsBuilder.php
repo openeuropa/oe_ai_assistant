@@ -17,6 +17,8 @@ use Drupal\schema_builder\Schema\FieldNode;
  * Examples are the IDs, the timestamps and the publishing flags.
  */
 #[FieldSchemaBuilder(
+  requires: Drafting::class,
+  uses: TemplateIndex::class,
   weight: -50,
 )]
 final class DraftableFieldsBuilder extends FieldSchemaBuilderBase {
@@ -39,14 +41,14 @@ final class DraftableFieldsBuilder extends FieldSchemaBuilderBase {
    * {@inheritdoc}
    */
   protected function build(FieldContext $context, FieldNode $field): ?FieldNode {
-    // A field configured on the bundle stays in the schema.
+    // This builder keeps a field that an administrator added.
     if (!$context->fieldDefinition instanceof BaseFieldDefinition) {
       return $field;
     }
 
-    // A base field that the template names stays in the schema.
-    $template = $context->parameters['template'] ?? NULL;
-    if ($template instanceof TemplateIndex
+    // This builder keeps a base field that the template names.
+    $template = $context->option(TemplateIndex::class);
+    if ($template !== NULL
       && $template->wants($context->entityTypeId, $context->bundle, $context->fieldDefinition->getName())
     ) {
       return $field;

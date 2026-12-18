@@ -19,6 +19,7 @@ use Drupal\schema_builder\Schema\PropertyNode;
 #[FieldSchemaBuilder(
   entity_type: 'node',
   field_name: 'moderation_state',
+  requires: Drafting::class,
   weight: 30,
 )]
 final class ModerationStateBuilder extends FieldSchemaBuilderBase {
@@ -36,14 +37,13 @@ final class ModerationStateBuilder extends FieldSchemaBuilderBase {
       $context->bundle,
     );
 
-    // The field exists on a bundle that no workflow covers. That bundle has
-    // no state to set, so the field is removed.
+    // A bundle without a workflow has no state to set. The field is removed.
     if ($workflow === NULL) {
       return NULL;
     }
 
-    // getInitialState() needs an entity and throws without one. A draft is
-    // always new, so the configured default state is the right value.
+    // getInitialState() needs an entity. A draft is always new, so the
+    // default state of the workflow is used.
     $value = (new PropertyNode())
       ->withType(JsonType::String)
       ->withConst($workflow->getTypePlugin()->getConfiguration()['default_moderation_state'] ?? 'draft');

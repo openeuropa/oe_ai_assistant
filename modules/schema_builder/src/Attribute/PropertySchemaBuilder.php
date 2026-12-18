@@ -34,6 +34,12 @@ final class PropertySchemaBuilder extends BuilderBase {
    *   match cannot.
    * @param string|array|null $constraint
    *   One constraint name or a list of them, or NULL for any.
+   * @param string|array|null $requires
+   *   One option class or a list of them, or NULL for none. See
+   *   BuilderBase.
+   * @param string|array|null $uses
+   *   One option class or a list of them, or NULL for none. See
+   *   BuilderBase.
    * @param float $weight
    *   Builders run from the lightest to the heaviest, so the heaviest has
    *   the last word on a keyword two of them set.
@@ -46,9 +52,11 @@ final class PropertySchemaBuilder extends BuilderBase {
     public readonly ?string $property_name = NULL,
     public readonly string|array|null $data_type = NULL,
     string|array|null $constraint = NULL,
+    string|array|null $requires = NULL,
+    string|array|null $uses = NULL,
     float $weight = 0,
   ) {
-    parent::__construct($entity_type, $bundle, $field_name, $field_type, $constraint, $weight);
+    parent::__construct($entity_type, $bundle, $field_name, $field_type, $constraint, $requires, $uses, $weight);
   }
 
   /**

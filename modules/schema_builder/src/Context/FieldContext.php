@@ -23,16 +23,31 @@ class FieldContext {
    * @param array $constraints
    *   Constraint options keyed by constraint name, belonging to the level
    *   this context describes rather than to the field throughout.
-   * @param array $parameters
-   *   What the caller of SchemaBuilder::get() passed in.
+   * @param \Drupal\schema_builder\Context\Options $options
+   *   The options the caller passed to the schema builder.
    */
   public function __construct(
     public readonly string $entityTypeId,
     public readonly string $bundle,
     public readonly FieldDefinitionInterface $fieldDefinition,
-    public readonly array $constraints = [],
-    public readonly array $parameters = [],
+    public readonly array $constraints,
+    public readonly Options $options,
   ) {}
+
+  /**
+   * Returns the option object of a class, or NULL when the caller passed none.
+   *
+   * @param class-string<T> $class
+   *   The class of the option object.
+   *
+   * @template T of object
+   *
+   * @return T|null
+   *   The object, or NULL when the caller passed none of that class.
+   */
+  public function option(string $class): ?object {
+    return $this->options->get($class);
+  }
 
   /**
    * Returns the options of one constraint, or NULL when it is not set.

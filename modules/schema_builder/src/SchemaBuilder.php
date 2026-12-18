@@ -10,6 +10,7 @@ use Drupal\Core\TypedData\TypedDataManagerInterface;
 use Drupal\Core\Validation\Plugin\Validation\Constraint\ComplexDataConstraint;
 use Drupal\schema_builder\Context\FieldContext;
 use Drupal\schema_builder\Context\ItemContext;
+use Drupal\schema_builder\Context\Options;
 use Drupal\schema_builder\Context\PropertyContext;
 use Drupal\schema_builder\Event\FieldItemSchemaEvent;
 use Drupal\schema_builder\Event\FieldSchemaEvent;
@@ -19,7 +20,8 @@ use Drupal\schema_builder\Schema\FieldNode;
 use Drupal\schema_builder\Schema\ItemNode;
 use Drupal\schema_builder\Schema\JsonSchemaWriter;
 use Drupal\schema_builder\Schema\PropertyNode;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Drupal\schema_builder\SchemaBuilder\BuilderBase;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Walks an entity bundle and fires one event for each field, item and column.
@@ -34,6 +36,13 @@ final class SchemaBuilder implements SchemaBuilderInterface {
    */
   private array $walking = [];
 
+  /**
+   * The option classes the builders declare, or NULL before the first call.
+   *
+   * @var list<string>|null
+   */
+  private ?array $declaredOptions = NULL;
+
   public function __construct(
     private readonly EntityFieldManagerInterface $entityFieldManager,
     private readonly TypedDataManagerInterface $typedDataManager,
@@ -44,8 +53,8 @@ final class SchemaBuilder implements SchemaBuilderInterface {
   /**
    * {@inheritdoc}
    */
-  public function get(string $entityTypeId, string $bundle, array $parameters = []): array {
-    $node = $this->bundle($entityTypeId, $bundle, $parameters);
+  public function get(string $entityTypeId, string $bundle, array $options = []): array {
+    $node = $this->bundle($entityTypeId, $bundle, $options);
 
     return $node === NULL ? [] : $this->writer->write($node);
   }
@@ -53,7 +62,10 @@ final class SchemaBuilder implements SchemaBuilderInterface {
   /**
    * {@inheritdoc}
    */
-  public function bundle(string $entityTypeId, string $bundle, array $parameters = []): ?BundleNode {
+  public function bundle(string $entityTypeId, string $bundle, array $options = []): ?BundleNode {
+    $checked = Options::fromList($options);
+    $this->assertDeclared($checked);
+
     // A bundle that refers to itself would walk without end.
     $key = $entityTypeId . ':' . $bundle;
     if (isset($this->walking[$key])) {
@@ -62,7 +74,7 @@ final class SchemaBuilder implements SchemaBuilderInterface {
     $this->walking[$key] = TRUE;
 
     try {
-      return $this->walk($entityTypeId, $bundle, $parameters);
+      return $this->walk($entityTypeId, $bundle, $checked);
     }
     finally {
       unset($this->walking[$key]);
@@ -70,9 +82,46 @@ final class SchemaBuilder implements SchemaBuilderInterface {
   }
 
   /**
+   * Throws when an option object has a class that no builder declares.
+   *
+   * @throws \InvalidArgumentException
+   *   Thrown when no subscribed builder declares the class of an object.
+   */
+  private function assertDeclared(Options $options): void {
+    $this->declaredOptions ??= $this->declaredOptionClasses();
+
+    foreach ($options->classes() as $class) {
+      if (!in_array($class, $this->declaredOptions, TRUE)) {
+        throw new \InvalidArgumentException(sprintf('No schema builder declares the option %s.', $class));
+      }
+    }
+  }
+
+  /**
+   * Collects the option classes of the builders that subscribe to the events.
+   *
+   * @return list<string>
+   *   The class names, without duplicates.
+   */
+  private function declaredOptionClasses(): array {
+    $classes = [];
+    // The listeners show which option classes the builders declare. Only
+    // subscribers that extend BuilderBase can declare options.
+    foreach ([FieldSchemaEvent::class, FieldItemSchemaEvent::class, PropertySchemaEvent::class] as $event) {
+      foreach ($this->eventDispatcher->getListeners($event) as $listener) {
+        if (is_array($listener) && $listener[0] instanceof BuilderBase) {
+          $classes = array_merge($classes, $listener[0]::optionClasses());
+        }
+      }
+    }
+
+    return array_values(array_unique($classes));
+  }
+
+  /**
    * Builds the fields of one bundle.
    */
-  private function walk(string $entityTypeId, string $bundle, array $parameters): BundleNode {
+  private function walk(string $entityTypeId, string $bundle, Options $options): BundleNode {
     $fields = [];
     $required = [];
 
@@ -81,8 +130,8 @@ final class SchemaBuilder implements SchemaBuilderInterface {
         $entityTypeId,
         $bundle,
         $definition,
-        $this->options($definition->getConstraints()),
-        $parameters,
+        $this->constraintOptions($definition->getConstraints()),
+        $options,
       );
       $field = $this->field($context);
       if ($field === NULL) {
@@ -128,8 +177,8 @@ final class SchemaBuilder implements SchemaBuilderInterface {
         $context->fieldDefinition,
         $name,
         $definition,
-        $this->options($definition->getConstraints() + ($constraints[$name] ?? [])),
-        $context->parameters,
+        $this->constraintOptions($definition->getConstraints() + ($constraints[$name] ?? [])),
+        $context->options,
       ));
     }
 
@@ -139,8 +188,8 @@ final class SchemaBuilder implements SchemaBuilderInterface {
         $context->entityTypeId,
         $context->bundle,
         $context->fieldDefinition,
-        $this->options($itemDefinition->getConstraints()),
-        $context->parameters,
+        $this->constraintOptions($itemDefinition->getConstraints()),
+        $context->options,
       ),
       new ItemNode($properties, [], $mainProperty),
     );
@@ -199,7 +248,7 @@ final class SchemaBuilder implements SchemaBuilderInterface {
    * A constraint without options becomes an empty array. A missing
    * constraint stays absent, so that getConstraint() can tell them apart.
    */
-  private function options(array $constraints): array {
+  private function constraintOptions(array $constraints): array {
     return array_map(
       static fn ($options) => is_array($options) ? $options : [],
       $constraints,

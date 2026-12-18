@@ -16,11 +16,11 @@ The service builds the schema of one bundle.
 $schema = $this->schemaBuilder->get('node', 'oe_news');
 ```
 
-The service is `Drupal\schema_builder\SchemaBuilderInterface`. A third argument reaches every builder untouched,
-including the builders of a bundle a reference walks into:
+The service is `Drupal\schema_builder\SchemaBuilderInterface`. The third argument is a list of option objects. See
+[Options](#options).
 
 ```php
-$schema = $this->schemaBuilder->get('node', 'oe_news', ['template' => $index]);
+$schema = $this->schemaBuilder->get('node', 'oe_news', [new Import(), $mode]);
 ```
 
 The same schema can be printed from the command line:
@@ -212,6 +212,38 @@ anything else, so only builders may subscribe to these events.
 
 The builders this module ships sit between -100 and 50. A module describing its own content type needs a weight above
 that.
+
+### Options
+
+An option is an object that the caller passes in the third argument of `get()` and `bundle()`. The class of the object
+is its key, so the list can contain only one object of each class. The options reach every builder, including the
+builders of a bundle that a reference walks into.
+
+A builder declares the option classes it needs in its attribute:
+
+```php
+#[FieldSchemaBuilder(
+  requires: Import::class,
+  uses: FormMode::class,
+)]
+```
+
+- `requires` is one class or a list of classes. The builder runs only when the caller passes an object of every
+  class.
+- `uses` is one class or a list of classes. The builder reads these options when the caller passes them. It runs
+  without them.
+
+A builder reads an option from the context. The method returns NULL when the caller did not pass the option.
+
+```php
+$mode = $context->option(FormMode::class);
+```
+
+`get()` and `bundle()` throw an `\InvalidArgumentException` in these cases:
+
+- A value in the list is not an object.
+- Two objects have the same class.
+- No builder declares the class of an object in `requires` or `uses`.
 
 ### Dropping a field
 

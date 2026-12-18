@@ -12,10 +12,11 @@ use Drupal\schema_builder\SchemaBuilder\FieldItemSchemaBuilderBase;
 /**
  * Removes the text format column of a formatted-text item.
  *
- * The allowed formats depend on the account, so a schema that lists them
- * cannot be cached.
+ * The allowed formats depend on the account. A schema that lists them cannot
+ * be cached.
  */
 #[FieldItemSchemaBuilder(
+  requires: Drafting::class,
   weight: 10,
 )]
 final class TextFormatBuilder extends FieldItemSchemaBuilderBase {

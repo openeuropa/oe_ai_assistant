@@ -59,6 +59,18 @@ abstract class BuilderBase implements EventSubscriberInterface {
   }
 
   /**
+   * Returns the option classes the builder declares in "requires" and "uses".
+   *
+   * @return list<string>
+   *   The class names, without duplicates.
+   *
+   * @internal
+   */
+  public static function optionClasses(): array {
+    return static::attribute()->optionClasses();
+  }
+
+  /**
    * Returns the attribute of the builder class.
    */
   protected static function attribute(): BuilderAttribute {

@@ -6,6 +6,7 @@ namespace Drupal\Tests\oe_ai_assistant\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\oe_ai_assistant\AiDraftingTemplateInterface;
+use Drupal\oe_ai_assistant\SchemaBuilder\Drafting;
 use Drupal\oe_ai_assistant\SchemaBuilder\TemplateIndex;
 use JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\Group;
@@ -112,7 +113,7 @@ class SchemaRoundTripTest extends KernelTestBase {
       $template,
     );
     $schema = $this->container->get('Drupal\schema_builder\SchemaBuilderInterface')
-      ->get('node', 'oe_news', ['template' => $index]);
+      ->get('node', 'oe_news', [new Drafting(), $index]);
 
     $payload = $this->payload($schema);
 
