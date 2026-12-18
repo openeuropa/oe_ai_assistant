@@ -7,9 +7,11 @@ namespace Drupal\schema_builder\SchemaBuilder\Property;
 use Drupal\schema_builder\Attribute\PropertySchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\PropertySchemaBuilderBase;
 use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Schema\PropertyNode;
+use Drupal\schema_builder\Schema\JsonType;
 
 /**
- * Gives every property the JSON type that matches its typed-data type.
+ * Sets the JSON type of a column from its typed-data type.
  */
 #[PropertySchemaBuilder(
   weight: -10,
@@ -19,17 +21,14 @@ final class DataTypeBuilder extends PropertySchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(PropertyContext $context, array $schema): array {
-    // Anything with no arithmetic or truth to it is carried as a string,
-    // which is what the denormalizer accepts for dates, URIs and the rest.
-    $schema['type'] = match ($context->propertyDefinition->getDataType()) {
-      'boolean' => 'boolean',
-      'integer', 'timestamp' => 'integer',
-      'float', 'decimal' => 'number',
-      default => 'string',
-    };
-
-    return $schema;
+  protected function build(PropertyContext $context, PropertyNode $property): PropertyNode {
+    // Every other type, such as a date or a URI, is a string.
+    return $property->withType(match ($context->propertyDefinition->getDataType()) {
+      'boolean' => JsonType::Boolean,
+      'integer', 'timestamp' => JsonType::Integer,
+      'float', 'decimal' => JsonType::Number,
+      default => JsonType::String,
+    });
   }
 
 }

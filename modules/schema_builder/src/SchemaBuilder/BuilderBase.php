@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Drupal\schema_builder\SchemaBuilder;
 
 use Drupal\schema_builder\Attribute\BuilderBase as BuilderAttribute;
+use Drupal\schema_builder\Context\FieldContext;
+use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Schema\SchemaConflictException;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 /**
- * Subscribes a builder to the schema event its level fires.
+ * Subscribes a builder to the schema event of its level.
  *
- * The listener itself lives on the base class of each level, so that a
- * builder is handed the context type its level carries.
+ * The base class of each level contains the listener and passes the context
+ * and the node of that level to build().
  */
 abstract class BuilderBase implements EventSubscriberInterface {
 
@@ -19,6 +22,24 @@ abstract class BuilderBase implements EventSubscriberInterface {
    * The attribute of each builder class, read once per class.
    */
   private static array $attributes = [];
+
+  /**
+   * Wraps an exception of a node with the place where it happened.
+   *
+   * An exception that already has a place is returned unchanged.
+   */
+  protected function failure(SchemaConflictException $previous, FieldContext $context): SchemaConflictException {
+    if ($previous->getPrevious() instanceof SchemaConflictException) {
+      return $previous;
+    }
+
+    $place = sprintf('entity type "%s", bundle "%s", field "%s"', $context->entityTypeId, $context->bundle, $context->fieldDefinition->getName());
+    if ($context instanceof PropertyContext) {
+      $place .= sprintf(', column "%s"', $context->propertyName);
+    }
+
+    return new SchemaConflictException(sprintf('%s failed for %s: %s', static::class, $place, $previous->getMessage()), 0, $previous);
+  }
 
   /**
    * Returns the event class the builder subscribes to.
@@ -29,23 +50,16 @@ abstract class BuilderBase implements EventSubscriberInterface {
    * {@inheritdoc}
    */
   public static function getSubscribedEvents(): array {
-    // The dispatcher takes an integer and runs the highest first, while a
-    // builder declares a float and the heaviest is meant to have the last
-    // word. Negating the scaled weight gives both. Three decimal places are
-    // enough to slot a builder between two others without renumbering them.
-    //
-    // These priorities share no scale with anything else, so only builders
-    // may subscribe to the schema events.
+    // The dispatcher runs the highest priority first. A builder with a
+    // higher weight must run later, so the scaled weight is negated. The
+    // scale keeps three decimal places of the weight.
     $priority = (int) round(static::attribute()->weight * -1000);
 
     return [static::eventClass() => ['onSchema', $priority]];
   }
 
   /**
-   * Reads the attribute off the builder class.
-   *
-   * Reflection happens once per class, because getSubscribedEvents() runs
-   * while the container is compiled and onSchema() runs once per field.
+   * Returns the attribute of the builder class.
    */
   protected static function attribute(): BuilderAttribute {
     if (!isset(self::$attributes[static::class])) {
@@ -53,7 +67,7 @@ abstract class BuilderBase implements EventSubscriberInterface {
         ->getAttributes(BuilderAttribute::class, \ReflectionAttribute::IS_INSTANCEOF);
 
       if ($attributes === []) {
-        throw new \LogicException(sprintf('%s carries no schema builder attribute.', static::class));
+        throw new \LogicException(sprintf('%s has no schema builder attribute.', static::class));
       }
       self::$attributes[static::class] = $attributes[0]->newInstance();
     }

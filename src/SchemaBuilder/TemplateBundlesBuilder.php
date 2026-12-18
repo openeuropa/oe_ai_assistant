@@ -4,18 +4,14 @@ declare(strict_types=1);
 
 namespace Drupal\oe_ai_assistant\SchemaBuilder;
 
-use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\schema_builder\Attribute\FieldItemSchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\FieldItemSchemaBuilderBase;
 use Drupal\schema_builder\Context\ItemContext;
+use Drupal\schema_builder\Schema\BundleNode;
+use Drupal\schema_builder\Schema\ItemNode;
 
 /**
- * Narrows a reference to the bundles the chosen template asks for.
- *
- * A paragraph field tends to accept many more types than one piece of
- * writing uses, and the model may reach for any type left in the choice.
- * The template lists the types this draft is built from, so the rest are
- * dropped.
+ * Removes the bundles of a reference that the chosen template does not name.
  */
 #[FieldItemSchemaBuilder(
   field_type: 'entity_reference_revisions',
@@ -23,38 +19,22 @@ use Drupal\schema_builder\Context\ItemContext;
 )]
 final class TemplateBundlesBuilder extends FieldItemSchemaBuilderBase {
 
-  public function __construct(
-    private readonly EntityTypeManagerInterface $entityTypeManager,
-  ) {}
-
   /**
    * {@inheritdoc}
    */
-  protected function build(ItemContext $context, array $schema): array {
+  protected function build(ItemContext $context, ItemNode $item): ItemNode {
     $template = $context->parameters['template'] ?? NULL;
-    if (!$template instanceof TemplateIndex || empty($schema['oneOf'])) {
-      return $schema;
+    if (!$template instanceof TemplateIndex || !$item->isChoice()) {
+      return $item;
     }
-
-    $targetType = $context->fieldDefinition->getFieldStorageDefinition()->getSetting('target_type');
-    $bundleKey = $this->entityTypeManager->getDefinition($targetType)->getKey('bundle');
 
     $kept = array_values(array_filter(
-      $schema['oneOf'],
-      static fn (array $variant): bool => $template->covers(
-        $targetType,
-        $variant['properties'][$bundleKey]['items']['properties']['target_id']['const'],
-      ),
+      $item->choices,
+      static fn (BundleNode $choice): bool => $template->covers($choice->entityTypeId, $choice->bundle),
     ));
 
-    // A template that names none of this field's bundles isn't saying
-    // anything about it, so the full choice is left in place rather than
-    // narrowed down to nothing.
-    if ($kept !== []) {
-      $schema['oneOf'] = $kept;
-    }
-
-    return $schema;
+    // A template that names none of the bundles keeps all of them.
+    return $kept === [] ? $item : $item->withChoices($kept);
   }
 
 }

@@ -5,32 +5,37 @@ declare(strict_types=1);
 namespace Drupal\schema_builder\Event;
 
 use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Schema\PropertyNode;
 
 /**
- * Carries one property of a field item.
+ * Contains the node of one column for the builders to change.
  */
 final class PropertySchemaEvent extends SchemaEvent {
 
-  /**
-   * Class constructor.
-   *
-   * @param \Drupal\schema_builder\Context\PropertyContext $context
-   *   The property being described.
-   * @param array $schema
-   *   The schema so far, holding only what the walker assembled.
-   */
   public function __construct(
     private readonly PropertyContext $context,
-    array $schema,
-  ) {
-    parent::__construct($schema);
-  }
+    private PropertyNode $node,
+  ) {}
 
   /**
    * {@inheritdoc}
    */
   public function getContext(): PropertyContext {
     return $this->context;
+  }
+
+  /**
+   * Returns the node as the last builder left it.
+   */
+  public function getNode(): PropertyNode {
+    return $this->node;
+  }
+
+  /**
+   * Replaces the node.
+   */
+  public function setNode(PropertyNode $node): void {
+    $this->node = $node;
   }
 
 }

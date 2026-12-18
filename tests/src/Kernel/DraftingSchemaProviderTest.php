@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\oe_ai_assistant\Kernel;
 
+use Drupal\filter\Entity\FilterFormat;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\node\Entity\NodeType;
 use Drupal\oe_ai_assistant\Entity\AiDraftingTemplate;
 use Drupal\oe_ai_assistant\Service\DraftingSchemaProviderInterface;
+use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -257,6 +259,66 @@ class DraftingSchemaProviderTest extends KernelTestBase {
     $main = $this->mainFields($this->provider()->groups('node', 'oe_news', ''));
 
     $this->assertSame(['langcode', 'type', 'title', 'moderation_state', 'field_teaser'], $main);
+  }
+
+  /**
+   * Tests that a template default for a removed column is skipped.
+   */
+  public function testTemplateDefaultForRemovedColumnIsSkipped(): void {
+    FilterFormat::create(['format' => 'basic_html', 'name' => 'Basic HTML'])->save();
+    $this->createDefaultsTemplate([
+      'field_body' => ['default_value' => [['value' => 'Body text.', 'format' => 'basic_html']]],
+    ]);
+
+    $columns = $this->mainSlice('defaults_fixture')['properties']['field_body']['items']['properties'];
+
+    // The text format is not in the schema, so the default must not add it.
+    $this->assertArrayNotHasKey('format', $columns);
+    // The other columns of the default are still set.
+    $this->assertSame('Body text.', $columns['value']['const']);
+  }
+
+  /**
+   * Tests that a template default replaces a constant set by another rule.
+   */
+  public function testTemplateDefaultReplacesExistingConstant(): void {
+    $this->createDefaultsTemplate([
+      'moderation_state' => ['default_value' => [['value' => 'published']]],
+    ]);
+
+    $slice = $this->mainSlice('defaults_fixture');
+
+    // ModerationStateBuilder sets "draft". The template value replaces it.
+    $this->assertSame(
+      'published',
+      $slice['properties']['moderation_state']['items']['properties']['value']['const'],
+    );
+  }
+
+  /**
+   * Creates a news template with the given defaults.
+   */
+  private function createDefaultsTemplate(array $defaults): void {
+    // The first user bypasses the access checks of the default values.
+    $admin = User::create(['uid' => 1, 'name' => 'admin']);
+    $admin->save();
+    $this->container->get('current_user')->setAccount($admin);
+
+    AiDraftingTemplate::create([
+      'id' => 'defaults_fixture',
+      'label' => 'Defaults fixture',
+      'content_type' => 'oe_news',
+      'fields' => ['title' => ['prompt' => 'Title.']],
+      'defaults' => $defaults,
+    ])->save();
+  }
+
+  /**
+   * Returns the schema slice of the main_fields group for a template.
+   */
+  private function mainSlice(string $templateId): array {
+    $groups = $this->provider()->groups('node', 'oe_news', $templateId);
+    return array_column($groups, 'schemaSlice', 'groupId')['main_fields'];
   }
 
 }

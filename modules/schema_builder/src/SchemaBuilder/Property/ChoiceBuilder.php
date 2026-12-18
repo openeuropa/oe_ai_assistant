@@ -7,9 +7,10 @@ namespace Drupal\schema_builder\SchemaBuilder\Property;
 use Drupal\schema_builder\Attribute\PropertySchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\PropertySchemaBuilderBase;
 use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Schema\PropertyNode;
 
 /**
- * Lists the values a property accepts, from the Choice constraint.
+ * Sets the allowed values of a column from the Choice constraint.
  */
 #[PropertySchemaBuilder(
   constraint: ['Choice', 'AllowedValues'],
@@ -19,29 +20,26 @@ final class ChoiceBuilder extends PropertySchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(PropertyContext $context, array $schema): array {
-    // AllowedValues is the subclass core puts on list fields, so we read
-    // either name the same way.
+  protected function build(PropertyContext $context, PropertyNode $property): PropertyNode {
+    // AllowedValues is the Choice subclass of list fields.
     $options = $context->getConstraint('Choice') ?? $context->getConstraint('AllowedValues');
 
-    // AllowedValues leaves 'choices' unset when the list is worked out at
-    // run time. A builder that knows where the list comes from fills it.
+    // AllowedValues has no choices when the list is computed at run time.
     if (!empty($options['choices'])) {
-      $schema['enum'] = array_values($options['choices']);
+      $property = $property->withEnum(array_values($options['choices']));
     }
 
-    // With 'multiple' the property holds several values at once, so the
-    // bounds count them rather than measuring one.
+    // With "multiple", the bounds count the values of the column.
     if (!empty($options['multiple'])) {
       if (isset($options['min'])) {
-        $schema['minItems'] = (int) $options['min'];
+        $property = $property->withMinItems((int) $options['min']);
       }
       if (isset($options['max'])) {
-        $schema['maxItems'] = (int) $options['max'];
+        $property = $property->withMaxItems((int) $options['max']);
       }
     }
 
-    return $schema;
+    return $property;
   }
 
 }

@@ -8,13 +8,10 @@ use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\schema_builder\Attribute\FieldSchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\FieldSchemaBuilderBase;
 use Drupal\schema_builder\Context\FieldContext;
+use Drupal\schema_builder\Schema\FieldNode;
 
 /**
- * Describes a field as the list of items it is.
- *
- * This runs before the builders that decorate the field, so the shape of a
- * field is settled before anything is added to it and the keys come out in
- * the same order whatever else is registered.
+ * Sets the minimum and maximum number of items of a field.
  */
 #[FieldSchemaBuilder(
   weight: -60,
@@ -24,26 +21,20 @@ final class FieldStructureBuilder extends FieldSchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(FieldContext $context, array $schema): ?array {
-    $storage = $context->fieldDefinition->getFieldStorageDefinition();
-
-    // Every field is a list, whatever its cardinality, because that is the
-    // shape the entity denormalizer reads back.
-    $schema = ['type' => 'array'] + $schema;
-
-    $cardinality = $storage->getCardinality();
+  protected function build(FieldContext $context, FieldNode $field): ?FieldNode {
+    $cardinality = $context->fieldDefinition->getFieldStorageDefinition()->getCardinality();
     if ($cardinality !== FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED) {
-      $schema['maxItems'] = $cardinality;
+      $field = $field->withMaxItems($cardinality);
     }
 
-    // The 'required' list only says the key has to be there, and an empty
-    // array satisfies it. That then fails Drupal's own NotNull constraint on
-    // save, so we ask for at least one item as well.
+    // The "required" list of the bundle accepts an empty array, which then
+    // fails the NotNull constraint of Drupal on save. A required field needs
+    // at least one item.
     if ($context->fieldDefinition->isRequired()) {
-      $schema['minItems'] = 1;
+      $field = $field->withMinItems(1);
     }
 
-    return $schema;
+    return $field;
   }
 
 }

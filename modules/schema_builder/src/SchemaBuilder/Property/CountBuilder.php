@@ -7,9 +7,10 @@ namespace Drupal\schema_builder\SchemaBuilder\Property;
 use Drupal\schema_builder\Attribute\PropertySchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\PropertySchemaBuilderBase;
 use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Schema\PropertyNode;
 
 /**
- * Bounds how many values a property holds, from the Count constraint.
+ * Sets the number of values of a column from the Count constraint.
  */
 #[PropertySchemaBuilder(
   constraint: 'Count',
@@ -19,17 +20,17 @@ final class CountBuilder extends PropertySchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(PropertyContext $context, array $schema): array {
+  protected function build(PropertyContext $context, PropertyNode $property): PropertyNode {
     $options = $context->getConstraint('Count');
 
     if (isset($options['min'])) {
-      $schema['minItems'] = (int) $options['min'];
+      $property = $property->withMinItems((int) $options['min']);
     }
     if (isset($options['max'])) {
-      $schema['maxItems'] = (int) $options['max'];
+      $property = $property->withMaxItems((int) $options['max']);
     }
 
-    return $schema;
+    return $property;
   }
 
 }

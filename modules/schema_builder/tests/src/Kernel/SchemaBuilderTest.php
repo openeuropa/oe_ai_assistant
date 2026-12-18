@@ -182,14 +182,15 @@ class SchemaBuilderTest extends KernelTestBase {
       $properties[$name] = $schema['properties'][$name];
     }
 
-    $actual = json_encode([
+    $actual = [
       'type' => $schema['type'],
       'properties' => $properties,
       'additionalProperties' => $schema['additionalProperties'],
       'required' => $schema['required'],
-    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    ];
 
-    $this->assertSame($expected, $actual);
+    // The order of the keys in an object does not matter.
+    $this->assertEquals(json_decode($expected, TRUE), $actual);
   }
 
   /**

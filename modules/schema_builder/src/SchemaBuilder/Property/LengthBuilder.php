@@ -7,9 +7,10 @@ namespace Drupal\schema_builder\SchemaBuilder\Property;
 use Drupal\schema_builder\Attribute\PropertySchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\PropertySchemaBuilderBase;
 use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Schema\PropertyNode;
 
 /**
- * Bounds the length of a string from the Length constraint.
+ * Sets the length of a string from the Length constraint.
  */
 #[PropertySchemaBuilder(
   constraint: 'Length',
@@ -19,17 +20,17 @@ final class LengthBuilder extends PropertySchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(PropertyContext $context, array $schema): array {
+  protected function build(PropertyContext $context, PropertyNode $property): PropertyNode {
     $options = $context->getConstraint('Length');
 
     if (isset($options['min'])) {
-      $schema['minLength'] = (int) $options['min'];
+      $property = $property->withMinLength((int) $options['min']);
     }
     if (isset($options['max'])) {
-      $schema['maxLength'] = (int) $options['max'];
+      $property = $property->withMaxLength((int) $options['max']);
     }
 
-    return $schema;
+    return $property;
   }
 
 }

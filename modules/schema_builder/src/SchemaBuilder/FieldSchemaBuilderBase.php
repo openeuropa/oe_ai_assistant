@@ -6,19 +6,25 @@ namespace Drupal\schema_builder\SchemaBuilder;
 
 use Drupal\schema_builder\Context\FieldContext;
 use Drupal\schema_builder\Event\FieldSchemaEvent;
+use Drupal\schema_builder\Schema\FieldNode;
+use Drupal\schema_builder\Schema\SchemaConflictException;
 
 /**
- * Base class for a builder that describes the array wrapper of a field.
+ * Base class for a builder that changes a field.
  */
 abstract class FieldSchemaBuilderBase extends BuilderBase {
 
   /**
-   * Returns the schema with this builder's part of it filled in.
+   * Returns the changed field.
    *
-   * @return array|null
-   *   The schema, or NULL to leave the field out of the bundle altogether.
+   * @return \Drupal\schema_builder\Schema\FieldNode|null
+   *   The field, or NULL to remove the field from the bundle.
+   *
+   * @throws \Drupal\schema_builder\Schema\SchemaConflictException
+   *   Thrown when a change conflicts with a value that is already set, or
+   *   names a column that does not exist.
    */
-  abstract protected function build(FieldContext $context, array $schema): ?array;
+  abstract protected function build(FieldContext $context, FieldNode $field): ?FieldNode;
 
   /**
    * {@inheritdoc}
@@ -28,7 +34,7 @@ abstract class FieldSchemaBuilderBase extends BuilderBase {
   }
 
   /**
-   * Hands the schema to the builder when the attribute matches the context.
+   * Calls build() when the attribute matches the context.
    */
   public function onSchema(FieldSchemaEvent $event): void {
     $context = $event->getContext();
@@ -36,13 +42,19 @@ abstract class FieldSchemaBuilderBase extends BuilderBase {
       return;
     }
 
-    $schema = $this->build($context, $event->getSchema());
-    if ($schema === NULL) {
+    try {
+      $field = $this->build($context, $event->getNode());
+    }
+    catch (SchemaConflictException $e) {
+      throw $this->failure($e, $context);
+    }
+
+    if ($field === NULL) {
       $event->skip();
       return;
     }
 
-    $event->setSchema($schema);
+    $event->setNode($field);
   }
 
 }

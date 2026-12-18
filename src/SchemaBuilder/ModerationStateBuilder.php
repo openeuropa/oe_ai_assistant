@@ -8,13 +8,13 @@ use Drupal\content_moderation\ModerationInformationInterface;
 use Drupal\schema_builder\Attribute\FieldSchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\FieldSchemaBuilderBase;
 use Drupal\schema_builder\Context\FieldContext;
+use Drupal\schema_builder\Schema\FieldNode;
+use Drupal\schema_builder\Schema\ItemNode;
+use Drupal\schema_builder\Schema\JsonType;
+use Drupal\schema_builder\Schema\PropertyNode;
 
 /**
- * Pins a draft to the state a new entity of the bundle starts in.
- *
- * The item is replaced rather than added to, so the schema asks for the one
- * state we accept and nothing else. Taking that state off the workflow keeps
- * the schema right for a bundle that runs a workflow of its own.
+ * Sets the moderation state of a draft to the default state of the workflow.
  */
 #[FieldSchemaBuilder(
   entity_type: 'node',
@@ -30,37 +30,27 @@ final class ModerationStateBuilder extends FieldSchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(FieldContext $context, array $schema): ?array {
+  protected function build(FieldContext $context, FieldNode $field): ?FieldNode {
     $workflow = $this->moderationInformation->getWorkflowForEntityTypeAndBundle(
       $context->entityTypeId,
       $context->bundle,
     );
 
-    // The field is on every bundle of a moderated entity type, even one no
-    // workflow covers. Without a workflow there's no state to pin, so the
-    // field is left out.
+    // The field exists on a bundle that no workflow covers. That bundle has
+    // no state to set, so the field is removed.
     if ($workflow === NULL) {
       return NULL;
     }
 
-    $schema['items'] = [
-      'type' => 'object',
-      'properties' => [
-        'value' => [
-          'type' => 'string',
-          // getInitialState() would answer this, but it throws without an
-          // entity, which it uses to pick between published and draft for
-          // one that already exists. A draft is always new, so the
-          // configured state is the answer.
-          'const' => $workflow->getTypePlugin()->getConfiguration()['default_moderation_state'] ?? 'draft',
-        ],
-      ],
-      'additionalProperties' => FALSE,
-      'required' => ['value'],
-    ];
-    $schema['maxItems'] = 1;
+    // getInitialState() needs an entity and throws without one. A draft is
+    // always new, so the configured default state is the right value.
+    $value = (new PropertyNode())
+      ->withType(JsonType::String)
+      ->withConst($workflow->getTypePlugin()->getConfiguration()['default_moderation_state'] ?? 'draft');
 
-    return $schema;
+    return $field
+      ->withItem(static fn (): ItemNode => new ItemNode(['value' => $value], ['value'], 'value'))
+      ->withMaxItems(1);
   }
 
 }

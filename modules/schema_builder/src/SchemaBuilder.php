@@ -14,20 +14,23 @@ use Drupal\schema_builder\Context\PropertyContext;
 use Drupal\schema_builder\Event\FieldItemSchemaEvent;
 use Drupal\schema_builder\Event\FieldSchemaEvent;
 use Drupal\schema_builder\Event\PropertySchemaEvent;
+use Drupal\schema_builder\Schema\BundleNode;
+use Drupal\schema_builder\Schema\FieldNode;
+use Drupal\schema_builder\Schema\ItemNode;
+use Drupal\schema_builder\Schema\JsonSchemaWriter;
+use Drupal\schema_builder\Schema\PropertyNode;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
- * Walks an entity bundle and lets the builders describe what it finds.
+ * Walks an entity bundle and fires one event for each field, item and column.
  *
- * This class assembles the nesting, a bundle holding fields holding items
- * holding properties, and writes no keyword of its own below the envelope.
- * Everything else comes from a builder subscribed to one of the three schema
- * events.
+ * The builders subscribed to the events change the nodes. The walker creates
+ * the first nodes, and the writer turns the finished bundle into JSON Schema.
  */
 final class SchemaBuilder implements SchemaBuilderInterface {
 
   /**
-   * The bundles being walked, to stop one that reaches itself.
+   * The bundles being walked, keyed by entity type ID and bundle.
    */
   private array $walking = [];
 
@@ -35,23 +38,31 @@ final class SchemaBuilder implements SchemaBuilderInterface {
     private readonly EntityFieldManagerInterface $entityFieldManager,
     private readonly TypedDataManagerInterface $typedDataManager,
     private readonly EventDispatcherInterface $eventDispatcher,
+    private readonly JsonSchemaWriter $writer = new JsonSchemaWriter(),
   ) {}
 
   /**
    * {@inheritdoc}
    */
   public function get(string $entityTypeId, string $bundle, array $parameters = []): array {
-    // A builder may walk into a referenced bundle, which can lead back here.
-    // Returning nothing lets the builder that asked drop the branch, and
-    // keeps a bundle that reaches itself from recurring without end.
+    $node = $this->bundle($entityTypeId, $bundle, $parameters);
+
+    return $node === NULL ? [] : $this->writer->write($node);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function bundle(string $entityTypeId, string $bundle, array $parameters = []): ?BundleNode {
+    // A bundle that refers to itself would walk without end.
     $key = $entityTypeId . ':' . $bundle;
     if (isset($this->walking[$key])) {
-      return [];
+      return NULL;
     }
     $this->walking[$key] = TRUE;
 
     try {
-      return $this->bundle($entityTypeId, $bundle, $parameters);
+      return $this->walk($entityTypeId, $bundle, $parameters);
     }
     finally {
       unset($this->walking[$key]);
@@ -59,10 +70,10 @@ final class SchemaBuilder implements SchemaBuilderInterface {
   }
 
   /**
-   * Walks the fields of one bundle.
+   * Builds the fields of one bundle.
    */
-  private function bundle(string $entityTypeId, string $bundle, array $parameters): array {
-    $properties = [];
+  private function walk(string $entityTypeId, string $bundle, array $parameters): BundleNode {
+    $fields = [];
     $required = [];
 
     foreach ($this->entityFieldManager->getFieldDefinitions($entityTypeId, $bundle) as $name => $definition) {
@@ -77,46 +88,35 @@ final class SchemaBuilder implements SchemaBuilderInterface {
       if ($field === NULL) {
         continue;
       }
-      $properties[$name] = $field;
+      $fields[$name] = $field;
 
-      // A field asked to hold at least one item has to be there to hold it.
-      // That covers a field Drupal requires and a field whose value a
-      // builder has already decided, without the builder reaching a list it
-      // does not own.
-      if ($definition->isRequired() || ($field['minItems'] ?? 0) >= 1) {
+      // A field with a minimum of one item must be present, even when
+      // Drupal does not require it.
+      if ($definition->isRequired() || ($field->minItems ?? 0) >= 1) {
         $required[] = $name;
       }
     }
 
-    $schema = [
-      'type' => 'object',
-      'properties' => $properties,
-      'additionalProperties' => FALSE,
-    ];
-    if ($required !== []) {
-      $schema['required'] = $required;
-    }
-
-    return $schema;
+    return new BundleNode($entityTypeId, $bundle, $fields, $required);
   }
 
   /**
-   * Builds one field, then hands it to the builders.
+   * Builds one field.
    *
-   * @return array|null
-   *   The schema of the field, or NULL when a builder left it out.
+   * @return \Drupal\schema_builder\Schema\FieldNode|null
+   *   The node, or NULL when a builder removed the field.
    */
-  private function field(FieldContext $context): ?array {
-    $event = new FieldSchemaEvent($context, ['items' => $this->item($context)]);
+  private function field(FieldContext $context): ?FieldNode {
+    $event = new FieldSchemaEvent($context, new FieldNode($this->item($context)));
     $this->eventDispatcher->dispatch($event);
 
-    return $event->isSkipped() ? NULL : $event->getSchema();
+    return $event->isSkipped() ? NULL : $event->getNode();
   }
 
   /**
-   * Builds the properties of one item, then hands them to the builders.
+   * Builds the item of one field.
    */
-  private function item(FieldContext $context): array {
+  private function item(FieldContext $context): ItemNode {
     $itemDefinition = $context->fieldDefinition->getItemDefinition();
     $constraints = $this->itemConstraints($context->fieldDefinition);
     $properties = [];
@@ -133,6 +133,7 @@ final class SchemaBuilder implements SchemaBuilderInterface {
       ));
     }
 
+    $mainProperty = $context->fieldDefinition->getFieldStorageDefinition()->getMainPropertyName();
     $event = new FieldItemSchemaEvent(
       new ItemContext(
         $context->entityTypeId,
@@ -141,31 +142,28 @@ final class SchemaBuilder implements SchemaBuilderInterface {
         $this->options($itemDefinition->getConstraints()),
         $context->parameters,
       ),
-      ['properties' => $properties],
+      new ItemNode($properties, [], $mainProperty),
     );
     $this->eventDispatcher->dispatch($event);
 
-    return $event->getSchema();
+    return $event->getNode();
   }
 
   /**
-   * Hands one property to the builders, starting from nothing.
+   * Builds one column.
    */
-  private function property(PropertyContext $context): array {
-    $event = new PropertySchemaEvent($context, []);
+  private function property(PropertyContext $context): PropertyNode {
+    $event = new PropertySchemaEvent($context, new PropertyNode());
     $this->eventDispatcher->dispatch($event);
 
-    return $event->getSchema();
+    return $event->getNode();
   }
 
   /**
-   * Collects the constraints a field item puts on its own properties.
+   * Collects the constraints that a field item sets on its own columns.
    *
-   * Field types such as StringItem and NumericItemBase declare their limits
-   * in a ComplexData constraint on the item, keyed by property name, and
-   * none of it shows up on the property definitions. Building the item is
-   * the only way to read them, and it needs the definition alone, no entity
-   * and no stored values.
+   * A field type such as StringItem declares them in a ComplexData constraint
+   * on the item. The property definitions do not contain them.
    */
   private function itemConstraints(FieldDefinitionInterface $definition): array {
     $item = $this->typedDataManager->createInstance('field_item:' . $definition->getType(), [
@@ -181,11 +179,8 @@ final class SchemaBuilder implements SchemaBuilderInterface {
       }
       foreach ($constraint->properties as $name => $constraints) {
         foreach ($constraints as $constraintName => $options) {
-          // NumericItemBase adds one ComplexData per bound, so Range turns
-          // up twice, with a min on one and a max on the other.
-          // ComplexDataConstraint has already turned each into an object,
-          // so we read the options back off it and keep only the ones that
-          // are set, which lets the two merge.
+          // NumericItemBase adds one Range for each bound. Only the options
+          // that are set are kept, so that the two Range constraints merge.
           $options = array_filter(
             get_object_vars($options),
             static fn ($value) => $value !== NULL,
@@ -199,11 +194,10 @@ final class SchemaBuilder implements SchemaBuilderInterface {
   }
 
   /**
-   * Reduces a constraint list to plain option arrays keyed by name.
+   * Reduces a constraint list to option arrays keyed by name.
    *
-   * A constraint declared with no options is stored as NULL, and a builder
-   * asking for one that is absent is answered with NULL too, so the two have
-   * to be told apart before the builders see them.
+   * A constraint without options becomes an empty array. A missing
+   * constraint stays absent, so that getConstraint() can tell them apart.
    */
   private function options(array $constraints): array {
     return array_map(

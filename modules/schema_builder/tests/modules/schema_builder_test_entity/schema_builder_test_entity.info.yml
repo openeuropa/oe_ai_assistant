@@ -1,0 +1,9 @@
+name: 'Schema Builder test entity'
+type: module
+description: 'Provides an entity type for the Schema Builder tests.'
+package: Testing
+core_version_requirement: ^11
+dependencies:
+  - drupal:options
+  - entity_reference_revisions:entity_reference_revisions
+  - oe_ai_assistant:schema_builder

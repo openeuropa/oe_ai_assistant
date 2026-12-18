@@ -5,31 +5,22 @@ declare(strict_types=1);
 namespace Drupal\schema_builder\Event;
 
 use Drupal\schema_builder\Context\FieldContext;
+use Drupal\schema_builder\Schema\FieldNode;
 
 /**
- * Carries the array wrapper of one field.
+ * Contains the node of one field for the builders to change.
  */
 final class FieldSchemaEvent extends SchemaEvent {
 
   /**
-   * Class constructor.
-   *
-   * @param \Drupal\schema_builder\Context\FieldContext $context
-   *   The field being described.
-   * @param array $schema
-   *   The schema so far, holding only what the walker assembled.
-   */
-  public function __construct(
-    private readonly FieldContext $context,
-    array $schema,
-  ) {
-    parent::__construct($schema);
-  }
-
-  /**
-   * Whether a builder asked for the field to be left out.
+   * Whether a builder removed the field.
    */
   private bool $skipped = FALSE;
+
+  public function __construct(
+    private readonly FieldContext $context,
+    private FieldNode $node,
+  ) {}
 
   /**
    * {@inheritdoc}
@@ -39,17 +30,28 @@ final class FieldSchemaEvent extends SchemaEvent {
   }
 
   /**
-   * Leaves the field out of the bundle.
-   *
-   * A builder shapes the schema of its own field and cannot reach the map it
-   * sits in, so this is how it says the field does not belong there at all.
+   * Returns the node as the last builder left it.
+   */
+  public function getNode(): FieldNode {
+    return $this->node;
+  }
+
+  /**
+   * Replaces the node.
+   */
+  public function setNode(FieldNode $node): void {
+    $this->node = $node;
+  }
+
+  /**
+   * Removes the field from the bundle.
    */
   public function skip(): void {
     $this->skipped = TRUE;
   }
 
   /**
-   * Checks whether a builder asked for the field to be left out.
+   * Checks if a builder removed the field.
    */
   public function isSkipped(): bool {
     return $this->skipped;

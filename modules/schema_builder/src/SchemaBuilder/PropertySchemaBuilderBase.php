@@ -6,16 +6,22 @@ namespace Drupal\schema_builder\SchemaBuilder;
 
 use Drupal\schema_builder\Context\PropertyContext;
 use Drupal\schema_builder\Event\PropertySchemaEvent;
+use Drupal\schema_builder\Schema\PropertyNode;
+use Drupal\schema_builder\Schema\SchemaConflictException;
 
 /**
- * Base class for a builder that describes one property of a field item.
+ * Base class for a builder that changes a column of a field item.
  */
 abstract class PropertySchemaBuilderBase extends BuilderBase {
 
   /**
-   * Returns the schema with this builder's part of it filled in.
+   * Returns the changed column.
+   *
+   * @throws \Drupal\schema_builder\Schema\SchemaConflictException
+   *   Thrown when a change conflicts with a value that is already set, or
+   *   names a column that does not exist.
    */
-  abstract protected function build(PropertyContext $context, array $schema): array;
+  abstract protected function build(PropertyContext $context, PropertyNode $property): PropertyNode;
 
   /**
    * {@inheritdoc}
@@ -25,12 +31,19 @@ abstract class PropertySchemaBuilderBase extends BuilderBase {
   }
 
   /**
-   * Hands the schema to the builder when the attribute matches the context.
+   * Calls build() when the attribute matches the context.
    */
   public function onSchema(PropertySchemaEvent $event): void {
     $context = $event->getContext();
-    if (static::attribute()->matches($context)) {
-      $event->setSchema($this->build($context, $event->getSchema()));
+    if (!static::attribute()->matches($context)) {
+      return;
+    }
+
+    try {
+      $event->setNode($this->build($context, $event->getNode()));
+    }
+    catch (SchemaConflictException $e) {
+      throw $this->failure($e, $context);
     }
   }
 

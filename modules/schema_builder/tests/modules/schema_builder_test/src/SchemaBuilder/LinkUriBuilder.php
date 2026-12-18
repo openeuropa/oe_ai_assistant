@@ -7,9 +7,11 @@ namespace Drupal\schema_builder_test\SchemaBuilder;
 use Drupal\schema_builder\Attribute\PropertySchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\PropertySchemaBuilderBase;
 use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Schema\Format;
+use Drupal\schema_builder\Schema\PropertyNode;
 
 /**
- * Stands in for a module that describes a field type schema_builder ignores.
+ * Sets the format of the "uri" column of a link field, as another module would.
  */
 #[PropertySchemaBuilder(
   field_type: 'link',
@@ -21,10 +23,8 @@ final class LinkUriBuilder extends PropertySchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(PropertyContext $context, array $schema): array {
-    $schema['format'] = 'uri';
-
-    return $schema;
+  protected function build(PropertyContext $context, PropertyNode $property): PropertyNode {
+    return $property->withFormat(Format::Uri);
   }
 
 }

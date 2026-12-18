@@ -7,15 +7,11 @@ namespace Drupal\schema_builder\SchemaBuilder\Item;
 use Drupal\schema_builder\Attribute\FieldItemSchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\FieldItemSchemaBuilderBase;
 use Drupal\schema_builder\Context\ItemContext;
+use Drupal\schema_builder\Schema\ItemNode;
 use Drupal\schema_builder\SchemaBuilderInterface;
 
 /**
- * Describes the entity an entity_reference_revisions field points at.
- *
- * This field type owns its target. A paragraph is created with its parent
- * and saved with it, so one payload can carry the whole thing. A plain
- * entity_reference points at an entity with a life of its own, found or
- * created elsewhere, and there the identifier is all we can describe.
+ * Replaces the columns of a reference item with the target bundles.
  */
 #[FieldItemSchemaBuilder(
   field_type: 'entity_reference_revisions',
@@ -30,40 +26,27 @@ final class ReferenceBuilder extends FieldItemSchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(ItemContext $context, array $schema): array {
+  protected function build(ItemContext $context, ItemNode $item): ItemNode {
     $storage = $context->fieldDefinition->getFieldStorageDefinition();
     $targetType = $storage->getSetting('target_type');
     $bundles = $context->fieldDefinition->getSetting('handler_settings')['target_bundles'] ?? NULL;
 
-    // A field with no bundles named accepts every bundle of the target type,
-    // which is too wide to describe. Its identifier stands on its own.
+    // A field without target bundles accepts every bundle, which is too wide
+    // to describe. The item keeps its columns.
     if ($targetType === NULL || empty($bundles)) {
-      return $schema;
+      return $item;
     }
 
-    $variants = [];
+    $choices = [];
     foreach (array_keys($bundles) as $bundle) {
-      // SchemaBuilder answers with nothing when this bundle is already being
-      // walked, which is how a reference back to an ancestor ends.
-      $variant = $this->schemaBuilder->get($targetType, $bundle, $context->parameters);
-      if ($variant !== []) {
-        $variants[] = $variant;
+      // The builder returns NULL for a bundle that is already being walked.
+      $choice = $this->schemaBuilder->bundle($targetType, $bundle, $context->parameters);
+      if ($choice !== NULL) {
+        $choices[] = $choice;
       }
     }
 
-    if ($variants === []) {
-      return $schema;
-    }
-
-    // The columns of the reference itself are no longer what is asked for,
-    // since the payload now carries the entity rather than a pointer to one.
-    // Which entity type the variants belong to is not written down here: it
-    // is on the field, and a keyword outside the specification is rejected
-    // by a provider that enforces the schema it is given.
-    unset($schema['properties'], $schema['required'], $schema['additionalProperties']);
-    $schema['oneOf'] = $variants;
-
-    return $schema;
+    return $choices === [] ? $item : $item->withChoices($choices);
   }
 
 }

@@ -7,9 +7,11 @@ namespace Drupal\schema_builder\SchemaBuilder\Property;
 use Drupal\schema_builder\Attribute\PropertySchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\PropertySchemaBuilderBase;
 use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Schema\PropertyNode;
+use Drupal\schema_builder\Schema\Format;
 
 /**
- * Names the shape of a string, from the constraints that imply one.
+ * Sets the format of a string from the constraints that imply one.
  */
 #[PropertySchemaBuilder(
   constraint: ['Email', 'Uuid', 'UriHost', 'DateTimeFormat'],
@@ -17,27 +19,26 @@ use Drupal\schema_builder\Context\PropertyContext;
 final class StringFormatBuilder extends PropertySchemaBuilderBase {
 
   /**
-   * The format each constraint stands for.
+   * The format of each constraint.
    */
   private const FORMATS = [
-    'Email' => 'email',
-    'Uuid' => 'uuid',
-    'UriHost' => 'hostname',
-    'DateTimeFormat' => 'date-time',
+    'Email' => Format::Email,
+    'Uuid' => Format::Uuid,
+    'UriHost' => Format::Hostname,
+    'DateTimeFormat' => Format::DateTime,
   ];
 
   /**
    * {@inheritdoc}
    */
-  protected function build(PropertyContext $context, array $schema): array {
+  protected function build(PropertyContext $context, PropertyNode $property): PropertyNode {
     foreach (self::FORMATS as $constraint => $format) {
       if ($context->getConstraint($constraint) !== NULL) {
-        $schema['format'] = $format;
-        break;
+        return $property->withFormat($format);
       }
     }
 
-    return $schema;
+    return $property;
   }
 
 }

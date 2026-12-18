@@ -7,13 +7,10 @@ namespace Drupal\schema_builder\SchemaBuilder\Item;
 use Drupal\schema_builder\Attribute\FieldItemSchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\FieldItemSchemaBuilderBase;
 use Drupal\schema_builder\Context\ItemContext;
+use Drupal\schema_builder\Schema\ItemNode;
 
 /**
- * Describes one item of a field as the object of columns it is.
- *
- * This runs before the builders that decorate the item, so the shape is
- * settled first and the keys come out in the same order whatever else is
- * registered.
+ * Marks the required columns of a field item.
  */
 #[FieldItemSchemaBuilder(
   weight: -60,
@@ -23,25 +20,15 @@ final class ItemStructureBuilder extends FieldItemSchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(ItemContext $context, array $schema): array {
-    $required = [];
+  protected function build(ItemContext $context, ItemNode $item): ItemNode {
     foreach ($context->fieldDefinition->getItemDefinition()->getPropertyDefinitions() as $name => $property) {
-      // A property another builder removed is no longer part of the item, so
-      // it cannot be required either.
-      if ($property->isRequired() && isset($schema['properties'][$name])) {
-        $required[] = $name;
+      // Another builder may have removed the column.
+      if ($property->isRequired() && $item->hasProperty($name)) {
+        $item = $item->withRequired($name);
       }
     }
 
-    // additionalProperties closes the item, so a reader learns that the
-    // columns listed are all there are.
-    $schema = ['type' => 'object'] + $schema + ['additionalProperties' => FALSE];
-
-    if ($required !== []) {
-      $schema['required'] = $required;
-    }
-
-    return $schema;
+    return $item;
   }
 
 }

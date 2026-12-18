@@ -8,12 +8,15 @@ use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\schema_builder\Attribute\FieldSchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\FieldSchemaBuilderBase;
 use Drupal\schema_builder\Context\FieldContext;
+use Drupal\schema_builder\Schema\FieldNode;
+use Drupal\schema_builder\Schema\ItemNode;
+use Drupal\schema_builder\Schema\JsonType;
+use Drupal\schema_builder\Schema\PropertyNode;
 
 /**
- * Pins a draft to the default language of the site.
+ * Sets the language of a draft to the default language of the site.
  *
- * The language is a const in the schema rather than something set on the
- * answer afterwards, so it's there while the document is validated.
+ * The language is a constant in the schema, so the validation checks it.
  */
 #[FieldSchemaBuilder(
   entity_type: 'node',
@@ -29,21 +32,14 @@ final class LangcodeBuilder extends FieldSchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(FieldContext $context, array $schema): ?array {
-    $schema['items'] = [
-      'type' => 'object',
-      'properties' => [
-        'value' => [
-          'type' => 'string',
-          'const' => $this->languageManager->getDefaultLanguage()->getId(),
-        ],
-      ],
-      'additionalProperties' => FALSE,
-      'required' => ['value'],
-    ];
-    $schema['maxItems'] = 1;
+  protected function build(FieldContext $context, FieldNode $field): ?FieldNode {
+    $value = (new PropertyNode())
+      ->withType(JsonType::String)
+      ->withConst($this->languageManager->getDefaultLanguage()->getId());
 
-    return $schema;
+    return $field
+      ->withItem(static fn (): ItemNode => new ItemNode(['value' => $value], ['value'], 'value'))
+      ->withMaxItems(1);
   }
 
 }

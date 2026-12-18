@@ -8,13 +8,12 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\schema_builder\Attribute\FieldSchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\FieldSchemaBuilderBase;
 use Drupal\schema_builder\Context\FieldContext;
+use Drupal\schema_builder\Schema\FieldNode;
+use Drupal\schema_builder\Schema\ItemNode;
+use Drupal\schema_builder\Schema\PropertyNode;
 
 /**
- * Pins the bundle field of an entity to the bundle being described.
- *
- * A reference that offers a choice of bundles needs each choice to name
- * itself, or a reader cannot tell which one a payload is meant to be, and
- * two bundles sharing a field would both match.
+ * Sets the bundle field to a constant with the bundle being described.
  */
 #[FieldSchemaBuilder(
   weight: 20,
@@ -28,24 +27,22 @@ final class BundleKeyBuilder extends FieldSchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(FieldContext $context, array $schema): ?array {
+  protected function build(FieldContext $context, FieldNode $field): ?FieldNode {
     $bundleKey = $this->entityTypeManager
       ->getDefinition($context->entityTypeId)
       ->getKey('bundle');
 
     if ($bundleKey !== $context->fieldDefinition->getName()) {
-      return $schema;
+      return $field;
     }
 
-    // The bundle column is not always the same:
-    // - "target_id" if the entity type has a bundle entity type.
-    // - "value" if the entity type has no bundle entity type.
-    // The main property of the field storage gives the correct column.
-    $column = $context->fieldDefinition->getFieldStorageDefinition()->getMainPropertyName();
-    $schema['items']['properties'][$column]['const'] = $context->bundle;
-    $schema['maxItems'] = 1;
-
-    return $schema;
+    // The column is "target_id" when the entity type has a bundle entity
+    // type, and "value" when it has none.
+    return $field
+      ->withItem(static fn (ItemNode $item): ItemNode => $item->withMainProperty(
+        static fn (PropertyNode $property): PropertyNode => $property->withConst($context->bundle),
+      ))
+      ->withMaxItems(1);
   }
 
 }

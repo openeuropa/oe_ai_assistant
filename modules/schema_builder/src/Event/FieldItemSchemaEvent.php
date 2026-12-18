@@ -5,32 +5,37 @@ declare(strict_types=1);
 namespace Drupal\schema_builder\Event;
 
 use Drupal\schema_builder\Context\ItemContext;
+use Drupal\schema_builder\Schema\ItemNode;
 
 /**
- * Carries the object describing one item of a field.
+ * Contains the node of one field item for the builders to change.
  */
 final class FieldItemSchemaEvent extends SchemaEvent {
 
-  /**
-   * Class constructor.
-   *
-   * @param \Drupal\schema_builder\Context\ItemContext $context
-   *   The item being described.
-   * @param array $schema
-   *   The schema so far, holding only what the walker assembled.
-   */
   public function __construct(
     private readonly ItemContext $context,
-    array $schema,
-  ) {
-    parent::__construct($schema);
-  }
+    private ItemNode $node,
+  ) {}
 
   /**
    * {@inheritdoc}
    */
   public function getContext(): ItemContext {
     return $this->context;
+  }
+
+  /**
+   * Returns the node as the last builder left it.
+   */
+  public function getNode(): ItemNode {
+    return $this->node;
+  }
+
+  /**
+   * Replaces the node.
+   */
+  public function setNode(ItemNode $node): void {
+    $this->node = $node;
   }
 
 }

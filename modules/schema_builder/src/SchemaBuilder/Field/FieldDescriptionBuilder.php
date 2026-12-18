@@ -7,9 +7,10 @@ namespace Drupal\schema_builder\SchemaBuilder\Field;
 use Drupal\schema_builder\Attribute\FieldSchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\FieldSchemaBuilderBase;
 use Drupal\schema_builder\Context\FieldContext;
+use Drupal\schema_builder\Schema\FieldNode;
 
 /**
- * Tells the reader of the schema what the field is for.
+ * Sets the description of the field from its description or its label.
  */
 #[FieldSchemaBuilder(
   weight: 0,
@@ -19,17 +20,11 @@ final class FieldDescriptionBuilder extends FieldSchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(FieldContext $context, array $schema): ?array {
-    // Many fields carry no description, and the label is the next best thing
-    // a reader has to go on.
+  protected function build(FieldContext $context, FieldNode $field): ?FieldNode {
     $description = (string) ($context->fieldDefinition->getDescription()
       ?: $context->fieldDefinition->getLabel());
 
-    if ($description !== '') {
-      $schema['description'] = $description;
-    }
-
-    return $schema;
+    return $description === '' ? $field : $field->withDescription($description);
   }
 
 }

@@ -6,15 +6,14 @@ namespace Drupal\oe_ai_assistant\SchemaBuilder;
 
 use Drupal\schema_builder\Attribute\FieldItemSchemaBuilder;
 use Drupal\schema_builder\Context\ItemContext;
+use Drupal\schema_builder\Schema\ItemNode;
 use Drupal\schema_builder\SchemaBuilder\FieldItemSchemaBuilderBase;
 
 /**
- * Drops the text format column of a formatted-text item.
+ * Removes the text format column of a formatted-text item.
  *
- * Which formats an editor may write in differs from one account to the next,
- * so a schema that lists them is account-dependent and cannot be cached. A
- * model that picks one can also pick a format the field restricts, and the
- * value it sends stops TextFormatResolver filling the right one on save.
+ * The allowed formats depend on the account, so a schema that lists them
+ * cannot be cached.
  */
 #[FieldItemSchemaBuilder(
   weight: 10,
@@ -24,26 +23,17 @@ final class TextFormatBuilder extends FieldItemSchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(ItemContext $context, array $schema): array {
+  protected function build(ItemContext $context, ItemNode $item): ItemNode {
     foreach ($context->fieldDefinition->getItemDefinition()->getPropertyDefinitions() as $name => $property) {
-      // Matching the data type covers every field type that stores formatted
-      // text, contrib ones included.
+      // The data type matches every field type that stores formatted text.
       if ($property->getDataType() !== 'filter_format') {
         continue;
       }
 
-      unset($schema['properties'][$name]);
-
-      if (isset($schema['required'])) {
-        $required = array_values(array_diff($schema['required'], [$name]));
-        $schema['required'] = $required;
-        if ($required === []) {
-          unset($schema['required']);
-        }
-      }
+      $item = $item->withoutProperty($name);
     }
 
-    return $schema;
+    return $item;
   }
 
 }

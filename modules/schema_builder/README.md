@@ -1,9 +1,8 @@
 # Schema Builder
 
 This module describes a content entity bundle as a JSON Schema. It walks the fields of the bundle and fires an event
-at each level, and the builders subscribed to those events write the keywords. The module writes only the object that
-holds the fields of the bundle. Every other keyword comes from a builder, so what a schema says depends on which
-builders are installed.
+at each level. The builders subscribed to those events change read-only nodes. At the end, a writer turns the nodes
+into the JSON Schema. What a schema says depends on which builders are installed.
 
 The schema describes **denormalization input**. It states what a payload must look like for
 `$serializer->deserialize()` to turn it back into an entity. It does not describe what the entity serializes to, and
@@ -74,27 +73,53 @@ own bundle, so a reader can tell which one a payload is meant to be:
 
 `SchemaBuilder` assembles the nesting and fires one event per level.
 
-| Level | Event | Fired | Carries |
-|----------|-------------------------|-----------------|-------------------------------------------------|
-| Field | `FieldSchemaEvent` | once per field | the field definition, the `items` already built |
-| Item | `FieldItemSchemaEvent` | once per field | the field definition, the `properties` built |
-| Property | `PropertySchemaEvent` | once per column | the property definition, its constraints |
+| Level | Event | Fired | Node | Context |
+|----------|-----------------------|-----------------|--------------|------------------------------------------|
+| Field | `FieldSchemaEvent` | once per field | `FieldNode` | the field definition |
+| Item | `FieldItemSchemaEvent` | once per field | `ItemNode` | the field definition |
+| Property | `PropertySchemaEvent` | once per column | `PropertyNode` | the property definition, its constraints |
 
-A property event starts from an empty array, so even `type` comes from a builder.
+A property event starts from an empty `PropertyNode`, so even the type comes from a builder.
 
-The field and item events both describe one field, and they differ in what they are handed. A field builder sees the
-array wrapper, so it can set `maxItems` or drop the field. An item builder sees all the columns of the field at once,
-which is what it takes to find one column among its siblings.
+The field and item events both describe one field. A field builder changes the list of items, so it can set the
+minimum and maximum number of items or remove the field. An item builder sees all the columns of the field, so it can
+change one column among the others or remove it.
+
+### The nodes
+
+A node is read-only. Each `with...()` method returns a new node and leaves the original node unchanged. The classes
+are in `Drupal\schema_builder\Schema`.
+
+- `PropertyNode` is one column. Its methods are `withType()`, `withConst()`, `withEnum()`, `withMinLength()`,
+  `withMaxLength()`, `withMinimum()`, `withMaximum()`, `withPattern()`, `withNotPattern()`, `withFormat()`,
+  `withMinItems()` and `withMaxItems()`.
+- `ItemNode` is one field item. Its methods are `withProperty()`, `withMainProperty()`, `hasProperty()`,
+  `withoutProperty()`, `withRequired()`, `withChoices()` and `isChoice()`.
+- `FieldNode` is one field. Its methods are `withItem()`, `withMinItems()`, `withMaxItems()` and `withDescription()`.
+
+A node merges two changes to the same keyword:
+
+- `withMinLength()`, `withMinimum()` and `withMinItems()` keep the larger value.
+- `withMaxLength()`, `withMaximum()` and `withMaxItems()` keep the smaller value.
+- `withEnum()` keeps the values that are in both lists.
+- `withType()`, `withConst()`, `withPattern()`, `withNotPattern()` and `withFormat()` throw a `\LogicException` when
+  the keyword has a different value.
+
+A node also throws a `\LogicException` when a method names a column that does not exist. The base class of the
+builder catches the exception. It throws a new one that names the builder, the entity type, the bundle, the field and
+the column, and keeps the first exception as the previous one.
 
 ## Writing a builder
 
-A builder is a class with an attribute saying which fields it runs on, and one method.
+A builder is a class with an attribute that selects the fields it runs on, and one method.
 
 ```php
 namespace Drupal\my_module\SchemaBuilder;
 
 use Drupal\schema_builder\Attribute\PropertySchemaBuilder;
 use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Schema\Format;
+use Drupal\schema_builder\Schema\PropertyNode;
 use Drupal\schema_builder\SchemaBuilder\PropertySchemaBuilderBase;
 
 /**
@@ -110,17 +135,21 @@ final class LinkUriBuilder extends PropertySchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(PropertyContext $context, array $schema): array {
-    $schema['format'] = 'uri';
-
-    return $schema;
+  protected function build(PropertyContext $context, PropertyNode $property): PropertyNode {
+    return $property->withFormat(Format::Uri);
   }
 
 }
 ```
 
-Pick the base class for the level you want: `FieldSchemaBuilderBase`, `FieldItemSchemaBuilderBase` or
-`PropertySchemaBuilderBase`. Each one hands `build()` the context type of its level, so `build()` needs no check.
+Pick the base class for the level you want. Each `build()` receives the context and the node of its level, and returns
+the changed node.
+
+| Base class | `build()` |
+|-----------------------------|----------------------------------------------------|
+| `FieldSchemaBuilderBase` | `build(FieldContext, FieldNode): ?FieldNode` |
+| `FieldItemSchemaBuilderBase` | `build(ItemContext, ItemNode): ItemNode` |
+| `PropertySchemaBuilderBase` | `build(PropertyContext, PropertyNode): PropertyNode` |
 
 Builders are autowired, so dependencies go in the constructor.
 
@@ -186,11 +215,10 @@ that.
 
 ### Dropping a field
 
-A field builder may return NULL instead of a schema, which leaves the field out of the bundle altogether. That is how
-a module decides which fields are worth asking a model about.
+A field builder may return NULL instead of a node. The bundle then does not contain the field. A module uses this to
+select the fields that it asks a model about.
 
-Nothing takes that decision back. Once a builder returns NULL the field is gone, whatever a heavier builder does.
-Two builders that might disagree should read the same source and agree, rather than take turns.
+A heavier builder cannot restore the field. Two builders that might disagree must read the same source.
 
 ## What ships here
 
@@ -198,19 +226,19 @@ The module ships builders at each of the three levels.
 
 Field level:
 
-- `FieldStructureBuilder` wraps the field as an array and sets `maxItems` and `minItems` from cardinality.
-- `FieldDescriptionBuilder` sets `description` from the field description, falling back to the label.
-- `BundleKeyBuilder` pins the bundle field to the bundle being described.
+- `FieldStructureBuilder` sets the maximum and minimum number of items from the cardinality and from `required`.
+- `FieldDescriptionBuilder` sets the description from the field description, or from the label.
+- `BundleKeyBuilder` sets the bundle field to a constant with the bundle being described.
 
 Item level:
 
-- `InternalPropertyBuilder` drops the columns nothing may write to: computed, internal and serialized.
-- `ItemStructureBuilder` closes the item and lists its required columns.
-- `ReferenceBuilder` walks an `entity_reference_revisions` field into each bundle it accepts.
+- `InternalPropertyBuilder` removes the columns that nothing may write to: computed, internal and serialized.
+- `ItemStructureBuilder` marks the required columns.
+- `ReferenceBuilder` replaces the columns of an `entity_reference_revisions` item with its target bundles.
 
 Property level:
 
-- `DataTypeBuilder` sets `type` from the typed-data type.
+- `DataTypeBuilder` sets the type from the typed-data type.
 - `LengthBuilder`, `RangeBuilder`, `CountBuilder`, `ChoiceBuilder`, `PatternBuilder`, `StringFormatBuilder` and
   `ConstantBuilder` translate the validation constraints core ships.
 - `FieldSettingsBuilder` reads what the settings of one field say about its own value.
@@ -233,9 +261,8 @@ Drupal states the limits of a value in three places, and all three reach a build
 A builder may read the account, which makes the schema differ from one editor to the next. This module caches
 nothing, so a caller that caches a schema has to work out the cache contexts its own builders need.
 
-Asking for a bundle that is already being walked returns an empty array, which the builder that asked drops. That is
-what stops a bundle reaching itself from recursing without end.
+`SchemaBuilderInterface::bundle()` returns the node of a bundle, or NULL when the bundle is already being walked.
+`get()` returns an empty array in that case. This stops a bundle that refers to itself.
 
-The schema holds nothing outside the JSON Schema specification. A provider that enforces the schema it is given
-rejects a keyword it does not know, so a builder needing something about the field reads it off the field definition
-rather than leaving a note in the output.
+The schema contains only keywords of the JSON Schema specification. A provider that enforces the schema rejects a
+keyword it does not know. A builder reads other facts from the field definition.

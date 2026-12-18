@@ -7,12 +7,11 @@ namespace Drupal\schema_builder\SchemaBuilder\Property;
 use Drupal\schema_builder\Attribute\PropertySchemaBuilder;
 use Drupal\schema_builder\SchemaBuilder\PropertySchemaBuilderBase;
 use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Schema\PropertyNode;
+use Drupal\schema_builder\Schema\Format;
 
 /**
- * Reads what the settings of one field say about its own value.
- *
- * A setting is chosen per field, so it is the more specific statement and
- * runs after the constraints a field type declares once for all of them.
+ * Sets the allowed values and the format of the main column.
  */
 #[PropertySchemaBuilder(
   weight: 10,
@@ -22,30 +21,28 @@ final class FieldSettingsBuilder extends PropertySchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(PropertyContext $context, array $schema): array {
+  protected function build(PropertyContext $context, PropertyNode $property): PropertyNode {
     $storage = $context->fieldDefinition->getFieldStorageDefinition();
 
-    // The settings describe the value of the field, which lives in the main
-    // property. Asking the storage for its name reaches the field types that
-    // call it something other than "value".
+    // The settings describe the value of the field, which is in the main
+    // column. Its name is not always "value".
     if ($context->propertyName !== $storage->getMainPropertyName()) {
-      return $schema;
+      return $property;
     }
 
     $settings = $storage->getSettings() + $context->fieldDefinition->getSettings();
 
-    // With allowed_values_function set, the field works out its options at
-    // run time and allowed_values is a stale copy of the last static list
-    // nobody can edit. Publishing it would offer options the field rejects.
+    // With allowed_values_function, the field computes its options at run
+    // time and allowed_values is out of date.
     if (!empty($settings['allowed_values']) && empty($settings['allowed_values_function'])) {
-      $schema['enum'] = array_keys($settings['allowed_values']);
+      $property = $property->withEnum(array_keys($settings['allowed_values']));
     }
 
     if (($settings['datetime_type'] ?? NULL) !== NULL) {
-      $schema['format'] = $settings['datetime_type'] === 'date' ? 'date' : 'date-time';
+      $property = $property->withFormat($settings['datetime_type'] === 'date' ? Format::Date : Format::DateTime);
     }
 
-    return $schema;
+    return $property;
   }
 
 }

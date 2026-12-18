@@ -6,15 +6,13 @@ namespace Drupal\schema_builder\SchemaBuilder\Item;
 
 use Drupal\schema_builder\Attribute\FieldItemSchemaBuilder;
 use Drupal\schema_builder\Context\ItemContext;
+use Drupal\schema_builder\Schema\ItemNode;
 use Drupal\schema_builder\SchemaBuilder\FieldItemSchemaBuilderBase;
 
 /**
- * Drops the columns of an item that nothing may write to.
+ * Removes the columns that nothing may write to.
  *
- * A computed property is worked out on read and an internal one belongs to
- * Drupal, so a value offered for either is thrown away. A serialized column
- * is worse: the generic field denormalizer refuses a string for one and
- * throws, which loses the whole draft.
+ * These are the computed, internal and serialized columns.
  */
 #[FieldItemSchemaBuilder(
   weight: -100,
@@ -24,24 +22,20 @@ final class InternalPropertyBuilder extends FieldItemSchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(ItemContext $context, array $schema): array {
+  protected function build(ItemContext $context, ItemNode $item): ItemNode {
     $serialized = $this->serializedColumns($context);
 
     foreach ($context->fieldDefinition->getItemDefinition()->getPropertyDefinitions() as $name => $property) {
       if ($property->isComputed() || $property->isInternal() || in_array($name, $serialized, TRUE)) {
-        unset($schema['properties'][$name]);
+        $item = $item->withoutProperty($name);
       }
     }
 
-    return $schema;
+    return $item;
   }
 
   /**
-   * Names the columns of the item that are stored serialized.
-   *
-   * The field type declares them, which is where core's denormalizer reads
-   * them too, so a contrib field type that serializes a column of its own
-   * is covered without being named here.
+   * Returns the names of the columns that the field type stores serialized.
    */
   private function serializedColumns(ItemContext $context): array {
     $storage = $context->fieldDefinition->getFieldStorageDefinition();
