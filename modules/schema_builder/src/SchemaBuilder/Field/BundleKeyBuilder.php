@@ -37,7 +37,12 @@ final class BundleKeyBuilder extends FieldSchemaBuilderBase {
       return $schema;
     }
 
-    $schema['items']['properties']['target_id']['const'] = $context->bundle;
+    // The bundle column is not always the same:
+    // - "target_id" if the entity type has a bundle entity type.
+    // - "value" if the entity type has no bundle entity type.
+    // The main property of the field storage gives the correct column.
+    $column = $context->fieldDefinition->getFieldStorageDefinition()->getMainPropertyName();
+    $schema['items']['properties'][$column]['const'] = $context->bundle;
     $schema['maxItems'] = 1;
 
     return $schema;
