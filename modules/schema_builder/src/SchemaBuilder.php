@@ -65,7 +65,7 @@ final class SchemaBuilder implements SchemaBuilderInterface {
   public function bundle(string $entityTypeId, string $bundle, Options $options): ?BundleNode {
     $this->assertDeclared($options);
 
-    // A bundle that refers to itself would walk without end.
+    // A bundle that refers to itself would cause an endless loop.
     $key = $entityTypeId . ':' . $bundle;
     if (isset($this->walking[$key])) {
       return NULL;
@@ -242,7 +242,7 @@ final class SchemaBuilder implements SchemaBuilderInterface {
   }
 
   /**
-   * Reduces a constraint list to option arrays keyed by name.
+   * Returns the options of each constraint, keyed by constraint name.
    *
    * A constraint without options becomes an empty array. A missing
    * constraint stays absent, so that getConstraint() can tell them apart.

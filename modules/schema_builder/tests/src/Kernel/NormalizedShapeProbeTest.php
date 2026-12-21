@@ -9,11 +9,11 @@ use Drupal\node\Entity\Node;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Tests whether a normalized entity can stand in for the field definitions.
+ * Tests whether a normalized entity can replace the field definitions.
  *
- * A schema generator could be fed the array core's serializer produces for an
- * entity, instead of walking the field definitions. The two probes below put
- * the same bundle through both routes and assert what we get out of each.
+ * A schema generator could read the array that the core serializer makes from
+ * an entity, instead of the field definitions. The two tests below use the
+ * same bundle and assert what each source contains.
  */
 #[Group('schema_builder')]
 class NormalizedShapeProbeTest extends KernelTestBase {
@@ -70,10 +70,10 @@ class NormalizedShapeProbeTest extends KernelTestBase {
    * Tests what the normalized array of a populated node contains.
    *
    * A normalized entity is one sample of the data, so we only see the values
-   * of the fields that happen to be filled in. The next probe shows what the
-   * field definitions add on top of that.
+   * of the fields that are filled in. The next test shows what the field
+   * definitions add to that.
    */
-  public function testNormalizedEntityCarriesValuesOnly(): void {
+  public function testNormalizedEntityContainsValuesOnly(): void {
     $node = Node::create([
       'type' => 'oe_news',
       'title' => 'Probe title',
@@ -83,7 +83,7 @@ class NormalizedShapeProbeTest extends KernelTestBase {
 
     $normalized = $this->container->get('serializer')->normalize($node, 'json');
 
-    // The values come back in the shape deserialize() accepts.
+    // The values have the structure that deserialize() accepts.
     $this->assertSame([['value' => 'Probe title']], $normalized['title']);
     $this->assertSame([['value' => 'announcement']], $normalized['field_news_type']);
 
@@ -95,21 +95,21 @@ class NormalizedShapeProbeTest extends KernelTestBase {
     );
 
     // An empty field normalizes to an empty array, so we learn nothing about
-    // the shape of the items it would hold.
+    // the structure of its items.
     $this->assertSame([], $normalized['field_contacts']);
   }
 
   /**
-   * Tests the constraints the field definitions hold for the same bundle.
+   * Tests the constraints in the field definitions of the same bundle.
    *
-   * Each of these decides whether a model's answer is valid, and none of them
-   * can be recovered from the normalized array the probe above asserts on.
+   * Each of them decides whether a value is valid, and the normalized array
+   * in the test above contains none of them.
    */
-  public function testFieldDefinitionsCarryTheConstraints(): void {
+  public function testFieldDefinitionsContainTheConstraints(): void {
     $definitions = $this->container->get('entity_field.manager')
       ->getFieldDefinitions('node', 'oe_news');
 
-    // The definitions give us maxLength, and which fields are required.
+    // The definitions contain maxLength, and which fields are required.
     $this->assertSame(255, $definitions['title']->getFieldStorageDefinition()->getSetting('max_length'));
     $this->assertTrue($definitions['title']->isRequired());
     $this->assertFalse($definitions['field_teaser']->isRequired());
@@ -120,12 +120,12 @@ class NormalizedShapeProbeTest extends KernelTestBase {
       array_keys($definitions['field_news_type']->getFieldStorageDefinition()->getSetting('allowed_values')),
     );
 
-    // Cardinality gives us maxItems, and -1 means unlimited.
+    // The cardinality is the source of maxItems, and -1 means unlimited.
     $this->assertSame(1, $definitions['title']->getFieldStorageDefinition()->getCardinality());
     $this->assertSame(-1, $definitions['field_contacts']->getFieldStorageDefinition()->getCardinality());
 
-    // A reference names its target type and bundles, which is what a nested
-    // schema would recurse into.
+    // A reference has a target type and target bundles, which a nested schema
+    // would describe.
     $this->assertSame('node', $definitions['field_contacts']->getFieldStorageDefinition()->getSetting('target_type'));
     $this->assertSame(
       ['oe_contact' => 'oe_contact'],

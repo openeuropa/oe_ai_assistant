@@ -77,9 +77,9 @@ class SchemaBuilderTest extends KernelTestBase {
   /**
    * Tests the schema of the configured fields of oe_news.
    *
-   * The expectation is written out in full so you can read the shape of the
-   * document here. It leaves out the base fields of a node, which would add
-   * two dozen more properties and exercise none of the rules under test.
+   * The test contains the full expected schema, so you can read its structure
+   * here. It does not include the base fields of a node, which would add two
+   * dozen more properties and test none of the rules.
    */
   public function testSchemaOfTheConfiguredFields(): void {
     $expected = <<<'JSON'
@@ -206,8 +206,8 @@ class SchemaBuilderTest extends KernelTestBase {
   /**
    * Tests that an email field is described with the email format.
    *
-   * The Email constraint comes with the email data type, so this covers the
-   * path from a constraint on the property definition to a schema keyword.
+   * The email data type has an Email constraint, so this tests a schema
+   * keyword that comes from a constraint on the property definition.
    */
   public function testEmailFieldFormat(): void {
     $this->createField('field_author_mail', 'email', 'Author mail');
@@ -221,7 +221,7 @@ class SchemaBuilderTest extends KernelTestBase {
   }
 
   /**
-   * Tests that a module can add a keyword SchemaBuilder knows nothing about.
+   * Tests that a module can add a keyword that SchemaBuilder does not set.
    *
    * The schema_builder_test module subscribes to PropertySchemaEvent and sets
    * the format of the uri property of a link field. Nothing in schema_builder
@@ -257,11 +257,10 @@ class SchemaBuilderTest extends KernelTestBase {
   }
 
   /**
-   * Tests that the min and max of a numeric field end up in the schema.
+   * Tests that the min and max of a numeric field are in the schema.
    *
    * NumericItemBase declares its Range in a ComplexData constraint on the
-   * field item, so none of it is visible on the property definition. This
-   * is the case itemConstraints() exists for.
+   * field item, so the property definition does not contain it.
    */
   public function testNumericFieldBounds(): void {
     $this->createField('field_rating', 'integer', 'Rating', ['min' => 1, 'max' => 5]);

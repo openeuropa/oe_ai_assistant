@@ -1,8 +1,8 @@
 # Schema Builder
 
-This module describes a content entity bundle as a JSON Schema. It walks the fields of the bundle and fires an event
-at each level. The builders subscribed to those events change read-only nodes. At the end, a writer turns the nodes
-into the JSON Schema. What a schema says depends on which builders are installed.
+This module describes a content entity bundle as a JSON Schema. It walks the fields of the bundle and fires an event at
+each level. The builders subscribed to those events change read-only nodes. At the end, a writer turns the nodes into
+the JSON Schema. The content of a schema depends on which builders are installed.
 
 The schema describes **denormalization input**. It states what a payload must look like for
 `$serializer->deserialize()` to turn it back into an entity. It does not describe what the entity serializes to, and
@@ -31,9 +31,9 @@ drush schema-builder:dump hero --entity-type=paragraph
 drush schema-builder:dump oe_news --out=/tmp/oe_news.json
 ```
 
-## What comes out
+## The result
 
-A required, single-valued string field with a maximum length comes out like this:
+A required, single-valued string field with a maximum length looks like this in the schema:
 
 ```json
 "title": {
@@ -50,11 +50,11 @@ A required, single-valued string field with a maximum length comes out like this
 }
 ```
 
-Every field is an array, whatever its cardinality, because that is the shape the denormalizer reads back. A field
-holds items, and an item holds the columns of the field type.
+Every field is an array, whatever its cardinality, because that is the structure the denormalizer expects. A field
+contains items, and an item contains the columns of the field type.
 
-An `entity_reference_revisions` field describes whole entities instead of a pointer to one. Each variant names its
-own bundle, so a reader can tell which one a payload is meant to be:
+An `entity_reference_revisions` field describes whole entities instead of a reference to one. Each variant contains the
+name of its bundle, which shows the bundle a payload is for:
 
 ```json
 "field_content_paragraphs": {
@@ -71,7 +71,7 @@ own bundle, so a reader can tell which one a payload is meant to be:
 
 ## The three levels
 
-`SchemaBuilder` assembles the nesting and fires one event per level.
+`SchemaBuilder` builds the nested structure and fires one event per level.
 
 | Level | Event | Fired | Node | Context |
 |----------|-----------------------|-----------------|--------------|------------------------------------------|
@@ -81,9 +81,9 @@ own bundle, so a reader can tell which one a payload is meant to be:
 
 A property event starts from an empty `PropertyNode`, so even the type comes from a builder.
 
-The field and item events both describe one field. A field builder changes the list of items, so it can set the
-minimum and maximum number of items or remove the field. An item builder sees all the columns of the field, so it can
-change one column among the others or remove it.
+The field and item events both describe one field. A field builder changes the list of items, so it can set the minimum
+and maximum number of items or remove the field. An item builder receives all the columns of the field, so it can change
+one column among the others or remove it.
 
 ### The nodes
 
@@ -151,11 +151,11 @@ the changed node.
 | `FieldItemSchemaBuilderBase` | `build(ItemContext, ItemNode): ItemNode` |
 | `PropertySchemaBuilderBase` | `build(PropertyContext, PropertyNode): PropertyNode` |
 
-Builders are autowired, so dependencies go in the constructor.
+Builders are autowired, so add the dependencies to the constructor.
 
 ### Registering it
 
-Put the class under `src/SchemaBuilder/` of your module and give it one line in your `services.yml`:
+Put the class under `src/SchemaBuilder/` of your module and add one line for it to your `services.yml`:
 
 ```yaml
 services:
@@ -168,12 +168,11 @@ services:
 
 Every builder base class implements `EventSubscriberInterface`, and core registers an autoconfiguration rule for it.
 `autoconfigure: true` is therefore what tags the service and subscribes the builder. Without that line the builder is
-never called and nothing reports it, so check it first when a builder appears to do nothing.
+never called and there is no error message, so check it first when a builder appears to do nothing.
 
-Scanning `src/SchemaBuilder/` would load every class in it while the container compiles, and a class whose parent
-lives in an uninstalled module is a fatal error there rather than something to skip. So there is no directory
-scanning. A class with no service entry is not a service, so no autoconfiguration rule reaches it, and each builder
-needs its own line.
+The module does not scan `src/SchemaBuilder/`. A scan would load every class in it while the container compiles, and a
+class whose parent is in an uninstalled module would cause a fatal error. A class with no service entry is not a
+service, so no autoconfiguration rule applies to it, and each builder needs its own line.
 
 ### Matching
 
@@ -186,14 +185,14 @@ builder declaring only a field type therefore runs on that field type wherever i
 | `bundle` | the bundle being described |
 | `field_name` | the machine name of the field |
 | `field_type` | the field type, one or a list |
-| `constraint` | the level carries one of these validation constraints |
+| `constraint` | the level has one of these validation constraints |
 | `property_name` | the column name, property level only |
 | `data_type` | the typed-data type of the column, property level only |
 
-`data_type` reaches further than `field_type`. Matching `filter_format` covers every field type that stores formatted
-text, contrib ones included, which a list of field types would miss.
+`data_type` matches more than `field_type`. For example, `filter_format` matches every field type that stores formatted
+text, contrib ones included. A list of field types would not include all of them.
 
-A builder declaring a `constraint` only runs when the level carries it, so it needs no check of its own:
+A builder declaring a `constraint` only runs when the level has it, so it does not need to check for it:
 
 ```php
 #[PropertySchemaBuilder(
@@ -203,15 +202,15 @@ A builder declaring a `constraint` only runs when the level carries it, so it ne
 
 ### Weight
 
-Builders run from the lightest to the heaviest, so the heaviest has the last word on a keyword two of them set. Give
-a builder matching one bundle a heavier weight than one matching every field.
+Builders run from the lightest to the heaviest, so the heaviest changes the node last. Give a builder matching one
+bundle a heavier weight than one matching every field.
 
-Weight is a float, scaled to the integer priority the dispatcher takes. Three decimal places survive the scaling,
-which is room to slot a builder between two others without renumbering them. Those priorities share no scale with
-anything else, so only builders may subscribe to these events.
+Weight is a float, scaled to the integer priority the dispatcher uses. The scaling keeps three decimal places, so you
+can add a builder between two others without changing their weights. Other subscribers do not use this scale, so only
+builders may subscribe to these events.
 
-The builders this module ships sit between -100 and 50. A module describing its own content type needs a weight above
-that.
+The builders in this module have weights between -100 and 50. A module describing its own content type needs a weight
+above that.
 
 ### Options
 
@@ -261,9 +260,9 @@ select the fields that it asks a model about.
 
 A heavier builder cannot restore the field. Two builders that might disagree must read the same source.
 
-## What ships here
+## Included builders
 
-The module ships builders at each of the three levels.
+The module includes builders for each of the three levels.
 
 Field level:
 
@@ -281,19 +280,19 @@ Property level:
 
 - `DataTypeBuilder` sets the type from the typed-data type.
 - `LengthBuilder`, `RangeBuilder`, `CountBuilder`, `ChoiceBuilder`, `PatternBuilder`, `StringFormatBuilder` and
-  `ConstantBuilder` translate the validation constraints core ships.
-- `FieldSettingsBuilder` reads what the settings of one field say about its own value.
+  `ConstantBuilder` convert the validation constraints of core to keywords.
+- `FieldSettingsBuilder` sets the allowed values and the format from the field settings.
 
 Naming field types one by one would cover only the ones named. These builders read the constraints instead, so a field
 type that declares a `Length` gets a `maxLength` with no code written for it, core or contrib alike.
 
 ## Where the constraints come from
 
-Drupal states the limits of a value in three places, and all three reach a builder through the context.
+Drupal defines the limits of a value in three places. A builder can read all three from the context.
 
 - The field settings, such as `max_length` or `allowed_values`.
 - The field item, as a `ComplexData` constraint naming one of its columns. `StringItem` and `NumericItemBase` both
-  do this, and none of it appears on the property definitions. `SchemaBuilder` builds an item to read it, which needs
+  do this, and the property definitions do not contain it. `SchemaBuilder` builds an item to read it, which needs
   no entity and no stored values.
 - The property definition itself, such as `Email` on the `email` data type.
 
@@ -303,7 +302,7 @@ A builder may read the account, which makes the schema differ from one editor to
 nothing, so a caller that caches a schema has to work out the cache contexts its own builders need.
 
 `SchemaBuilderInterface::bundle()` returns the node of a bundle, or NULL when the bundle is already being walked.
-`get()` returns an empty array in that case. This stops a bundle that refers to itself.
+`get()` returns an empty array in that case. This prevents an endless loop when a bundle refers to itself.
 
 The schema contains only keywords of the JSON Schema specification. A provider that enforces the schema rejects a
 keyword it does not know. A builder reads other facts from the field definition.

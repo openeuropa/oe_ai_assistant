@@ -7,7 +7,7 @@ namespace Drupal\schema_builder\Context;
 use Drupal\Core\Field\FieldDefinitionInterface;
 
 /**
- * Says which field is being described, and what Drupal asks of it.
+ * Contains the field being described and its constraints.
  */
 class FieldContext {
 
@@ -21,8 +21,8 @@ class FieldContext {
    * @param \Drupal\Core\Field\FieldDefinitionInterface $fieldDefinition
    *   The field being described.
    * @param array $constraints
-   *   Constraint options keyed by constraint name, belonging to the level
-   *   this context describes rather than to the field throughout.
+   *   Constraint options keyed by constraint name. They are the constraints
+   *   of the level this context describes, not of the whole field.
    * @param \Drupal\schema_builder\Context\Options $options
    *   The options the caller passed to the schema builder.
    */

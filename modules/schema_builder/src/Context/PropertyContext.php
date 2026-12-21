@@ -8,7 +8,7 @@ use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\Core\TypedData\DataDefinitionInterface;
 
 /**
- * Says which property of which field is being described.
+ * Contains the property being described and its field.
  */
 final class PropertyContext extends FieldContext {
 

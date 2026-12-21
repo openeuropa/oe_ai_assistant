@@ -117,7 +117,7 @@ class OptionsTest extends KernelTestBase {
   /**
    * Tests that the builders of a referenced bundle can use the options.
    */
-  public function testOptionReachesReferencedBundle(): void {
+  public function testReferencedBundleUsesOption(): void {
     FieldStorageConfig::create([
       'field_name' => 'field_child',
       'entity_type' => 'entity_test',

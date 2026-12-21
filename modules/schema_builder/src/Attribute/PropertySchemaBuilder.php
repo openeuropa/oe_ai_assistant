@@ -29,9 +29,9 @@ final class PropertySchemaBuilder extends BuilderBase {
    * @param string|null $property_name
    *   The property name to match, such as "value", or NULL for any.
    * @param string|array|null $data_type
-   *   One typed-data type or a list of them, or NULL for any. Matching a
-   *   data type reaches every field type that stores it, which a field type
-   *   match cannot.
+   *   One typed-data type or a list of them, or NULL for any. A data type
+   *   matches every field type that uses it, so you do not have to list the
+   *   field types.
    * @param string|array|null $constraint
    *   One constraint name or a list of them, or NULL for any.
    * @param string|array|null $requires
@@ -41,8 +41,8 @@ final class PropertySchemaBuilder extends BuilderBase {
    *   One option class or a list of them, or NULL for none. See
    *   BuilderBase.
    * @param float $weight
-   *   Builders run from the lightest to the heaviest, so the heaviest has
-   *   the last word on a keyword two of them set.
+   *   Builders run from the lightest to the heaviest, so the heaviest
+   *   changes the node last.
    */
   public function __construct(
     ?string $entity_type = NULL,

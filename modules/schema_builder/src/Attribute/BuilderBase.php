@@ -7,7 +7,7 @@ namespace Drupal\schema_builder\Attribute;
 use Drupal\schema_builder\Context\FieldContext;
 
 /**
- * Says which fields a builder runs on, and when.
+ * Defines which fields a builder runs on, and when.
  *
  * Every property left out matches anything, so a builder that declares only
  * a field type runs on that field type wherever it appears.
@@ -27,8 +27,8 @@ abstract class BuilderBase {
    *   One field type or a list of them, or NULL for any.
    * @param string|array|null $constraint
    *   One constraint name or a list of them, or NULL for any. The builder
-   *   runs when the level carries any one of them, which spares it from
-   *   opening with a check for the constraint it reads.
+   *   runs when the level has at least one of them, so it does not need to
+   *   check for the constraint itself.
    * @param string|array|null $requires
    *   One option class or a list of them, or NULL for none. The builder
    *   runs only when the caller passes an object of every class.
@@ -36,10 +36,9 @@ abstract class BuilderBase {
    *   One option class or a list of them, or NULL for none. The builder
    *   reads these options when the caller passes them. It runs without them.
    * @param float $weight
-   *   Builders run from the lightest to the heaviest, so the heaviest has
-   *   the last word on a keyword two of them set. Give a builder that
-   *   matches one bundle a heavier weight than one that matches every
-   *   field.
+   *   Builders run from the lightest to the heaviest, so the heaviest
+   *   changes the node last. Give a builder that matches one bundle a
+   *   heavier weight than one that matches every field.
    */
   public function __construct(
     public readonly ?string $entity_type = NULL,
@@ -60,7 +59,7 @@ abstract class BuilderBase {
       && $this->accepts($this->bundle, $context->bundle)
       && $this->accepts($this->field_name, $context->fieldDefinition->getName())
       && $this->accepts($this->field_type, $context->fieldDefinition->getType())
-      && $this->carriesConstraint($context)
+      && $this->hasConstraint($context)
       && $this->hasRequiredOptions($context);
   }
 
@@ -90,9 +89,9 @@ abstract class BuilderBase {
   }
 
   /**
-   * Checks whether the level carries one of the declared constraints.
+   * Checks whether the level has one of the declared constraints.
    */
-  protected function carriesConstraint(FieldContext $context): bool {
+  protected function hasConstraint(FieldContext $context): bool {
     if ($this->constraint === NULL) {
       return TRUE;
     }
@@ -101,7 +100,7 @@ abstract class BuilderBase {
   }
 
   /**
-   * Checks one declared value against the one the context carries.
+   * Checks whether the declared value matches the value in the context.
    */
   protected function accepts(string|array|null $declared, string $actual): bool {
     return $declared === NULL || in_array($actual, (array) $declared, TRUE);
