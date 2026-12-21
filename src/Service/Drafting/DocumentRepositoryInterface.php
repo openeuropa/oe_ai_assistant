@@ -49,7 +49,11 @@ interface DocumentRepositoryInterface {
   public function list(AiEditorialSessionInterface $session): array;
 
   /**
-   * Deletes a document of the session together with its file.
+   * Archives a document of the session.
+   *
+   * The media entity, its file and its extract are kept, so a draft that
+   * used the document can still be amended from it. The document drops out
+   * of list() and describe().
    *
    * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
    *   The session the document belongs to.
@@ -57,7 +61,8 @@ interface DocumentRepositoryInterface {
    *   The media entity ID of the document to remove.
    *
    * @throws \Drupal\oe_ai_assistant\Exception\ActionException
-   *   When the document does not belong to the session.
+   *   When the document does not belong to the session or is already
+   *   archived.
    */
   public function remove(AiEditorialSessionInterface $session, string $documentId): void;
 
@@ -77,6 +82,18 @@ interface DocumentRepositoryInterface {
   public function describe(AiEditorialSessionInterface $session): array;
 
   /**
+   * Describes the archived documents of a session.
+   *
+   * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
+   *   The session whose archived documents are described.
+   *
+   * @return array
+   *   The document descriptors, in the same shape as describe(), in upload
+   *   order.
+   */
+  public function describeArchived(AiEditorialSessionInterface $session): array;
+
+  /**
    * Runs the extraction pipeline on a document of the session.
    *
    * A no-op that reports the state when the document is in flight or done.
@@ -90,12 +107,12 @@ interface DocumentRepositoryInterface {
    *   The document state after the call.
    *
    * @throws \Drupal\oe_ai_assistant\Exception\ActionException
-   *   When the document does not belong to the session.
+   *   When the document does not belong to the session or is archived.
    */
   public function extract(AiEditorialSessionInterface $session, string $documentId): string;
 
   /**
-   * Deletes every document of a session, with their managed files.
+   * Deletes every document of a session, archived or not, with their files.
    *
    * @param \Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface $session
    *   The session being deleted.

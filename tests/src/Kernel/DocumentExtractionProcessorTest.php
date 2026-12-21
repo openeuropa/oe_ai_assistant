@@ -10,6 +10,7 @@ use Drupal\media\Entity\Media;
 use Drupal\media\MediaInterface;
 use Drupal\oe_ai_assistant\Entity\AiEditorialSessionInterface;
 use Drupal\oe_ai_assistant\Service\Drafting\DocumentExtractionProcessorInterface;
+use Drupal\oe_ai_assistant\Service\Drafting\DocumentRepositoryBase;
 use Drupal\oe_ai_assistant_test\Plugin\AiProvider\MockAiProvider;
 use Drupal\oe_ai_assistant_test\Plugin\AiProvider\MockResponse;
 use GuzzleHttp\Handler\MockHandler;
@@ -156,6 +157,32 @@ class DocumentExtractionProcessorTest extends AiEditorialSessionKernelTestBase {
     $this->assertSame('Full text', $fresh->get(DocumentExtractionProcessorInterface::EXTRACT_FIELD)->value);
     $this->assertSame('A brief summary.', $fresh->get(DocumentExtractionProcessorInterface::SUMMARY_FIELD)->value);
     $this->assertSame($revisions, $this->countRevisions($media));
+  }
+
+  /**
+   * Tests that removing a document mid-extraction keeps it archived.
+   *
+   * The editor removes the document while Tika is still reading it. The run
+   * goes on to the end, and the document must stay archived afterwards.
+   */
+  public function testArchiveDuringExtractionSticks(): void {
+    $media = $this->createDocument();
+    $this->tika->append(function () use ($media): Response {
+      $copy = $this->container->get('entity_type.manager')->getStorage('media')->loadUnchanged($media->id());
+      $copy->set(DocumentRepositoryBase::ARCHIVED_FIELD, 1700000000);
+      $copy->save();
+
+      return new Response(200, [], 'Full text');
+    });
+    MockAiProvider::enqueue(new MockResponse('A brief summary.'));
+
+    $state = $this->processor()->process($media);
+
+    $this->assertSame(DocumentExtractionProcessorInterface::STATE_DONE, $state);
+    $fresh = $this->reload($media);
+    $this->assertSame('Full text', $fresh->get(DocumentExtractionProcessorInterface::EXTRACT_FIELD)->value);
+    $this->assertSame('A brief summary.', $fresh->get(DocumentExtractionProcessorInterface::SUMMARY_FIELD)->value);
+    $this->assertSame('1700000000', (string) $fresh->get(DocumentRepositoryBase::ARCHIVED_FIELD)->value);
   }
 
   /**

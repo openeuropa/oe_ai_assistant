@@ -93,6 +93,25 @@ class EditorialSessionAgentPromptsTest extends AiEditorialSessionKernelTestBase 
   }
 
   /**
+   * Tests that the drafter can list the documents it must not draw on.
+   */
+  public function testDrafterCanListOffLimitsDocuments(): void {
+    $agent = $this->container->get(NeuronAgentManagerInterface::class)->createAgent('group_drafter', [
+      'session' => $this->stubbedSession(NULL, []),
+      'group' => 'main_fields',
+      'schema' => ['type' => 'object'],
+      'run' => 'draft_1',
+    ]);
+
+    $names = array_map(static fn ($tool) => $tool->getName(), $agent->getTools());
+    $this->assertContains('context_get_archived_documents', $names);
+    $this->assertStringContainsString(
+      'context_get_archived_documents',
+      $agent->getInstructions()->getContent(),
+    );
+  }
+
+  /**
    * Tests that the drafter's instructions carry no document text.
    */
   public function testDrafterInstructionsCarryNoDocumentText(): void {

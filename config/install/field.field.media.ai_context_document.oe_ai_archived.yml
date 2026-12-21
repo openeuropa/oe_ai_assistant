@@ -1,0 +1,18 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.media.oe_ai_archived
+    - media.type.ai_context_document
+id: media.ai_context_document.oe_ai_archived
+field_name: oe_ai_archived
+entity_type: media
+bundle: ai_context_document
+label: Archived
+description: 'When the editor removed the document. Empty while it is attached.'
+required: false
+translatable: false
+default_value: {  }
+default_value_callback: ''
+settings: {  }
+field_type: timestamp
