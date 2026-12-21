@@ -7,6 +7,7 @@ namespace Drupal\Tests\schema_builder\Kernel;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\schema_builder\Context\Options;
 use Drupal\schema_builder\SchemaBuilderInterface;
 use Drupal\schema_builder_test\Option\Marker;
 use Drupal\schema_builder_test\Option\Other;
@@ -103,7 +104,18 @@ class OptionsTest extends KernelTestBase {
   }
 
   /**
-   * Tests that an option reaches the bundle behind a reference.
+   * Tests that bundle() uses an option that with() adds.
+   */
+  public function testBundleUsesAddedOption(): void {
+    $options = Options::fromList([])->with(new Marker());
+
+    $node = $this->container->get(SchemaBuilderInterface::class)->bundle('entity_test', 'alpha', $options);
+
+    $this->assertSame('Marked', $node->fields['name']->description);
+  }
+
+  /**
+   * Tests that the builders of a referenced bundle can use the options.
    */
   public function testOptionReachesReferencedBundle(): void {
     FieldStorageConfig::create([
@@ -119,7 +131,7 @@ class OptionsTest extends KernelTestBase {
       'settings' => ['handler_settings' => ['target_bundles' => ['alpha' => 'alpha']]],
     ])->save();
 
-    $node = $this->container->get(SchemaBuilderInterface::class)->bundle('entity_test', 'beta', [new Marker()]);
+    $node = $this->container->get(SchemaBuilderInterface::class)->bundle('entity_test', 'beta', Options::fromList([new Marker()]));
 
     $choice = $node->fields['field_child']->item->choices[0] ?? NULL;
     $this->assertNotNull($choice);

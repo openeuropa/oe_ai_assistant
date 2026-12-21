@@ -54,7 +54,7 @@ final class SchemaBuilder implements SchemaBuilderInterface {
    * {@inheritdoc}
    */
   public function get(string $entityTypeId, string $bundle, array $options = []): array {
-    $node = $this->bundle($entityTypeId, $bundle, $options);
+    $node = $this->bundle($entityTypeId, $bundle, Options::fromList($options));
 
     return $node === NULL ? [] : $this->writer->write($node);
   }
@@ -62,9 +62,8 @@ final class SchemaBuilder implements SchemaBuilderInterface {
   /**
    * {@inheritdoc}
    */
-  public function bundle(string $entityTypeId, string $bundle, array $options = []): ?BundleNode {
-    $checked = Options::fromList($options);
-    $this->assertDeclared($checked);
+  public function bundle(string $entityTypeId, string $bundle, Options $options): ?BundleNode {
+    $this->assertDeclared($options);
 
     // A bundle that refers to itself would walk without end.
     $key = $entityTypeId . ':' . $bundle;
@@ -74,7 +73,7 @@ final class SchemaBuilder implements SchemaBuilderInterface {
     $this->walking[$key] = TRUE;
 
     try {
-      return $this->walk($entityTypeId, $bundle, $checked);
+      return $this->walk($entityTypeId, $bundle, $options);
     }
     finally {
       unset($this->walking[$key]);

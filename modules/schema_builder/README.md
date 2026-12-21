@@ -215,9 +215,8 @@ that.
 
 ### Options
 
-An option is an object that the caller passes in the third argument of `get()` and `bundle()`. The class of the object
-is its key, so the list can contain only one object of each class. The options reach every builder, including the
-builders of a bundle that a reference walks into.
+An option is an object that the caller passes to `get()` in a list. The class of the object is its key, so the list can
+contain only one object of each class. Every builder can use the options, including the builders of a referenced bundle.
 
 A builder declares the option classes it needs in its attribute:
 
@@ -239,11 +238,21 @@ A builder reads an option from the context. The method returns NULL when the cal
 $mode = $context->option(FormMode::class);
 ```
 
-`get()` and `bundle()` throw an `\InvalidArgumentException` in these cases:
+A builder that builds a referenced bundle passes the options of its context to `bundle()`. Use `with()` to replace one
+option for that bundle only. The options of the context do not change.
+
+```php
+$options = $context->options->with(new FormMode('teaser'));
+$choice = $this->schemaBuilder->bundle($targetType, $bundle, $options);
+```
+
+`get()` throws an `\InvalidArgumentException` in these cases:
 
 - A value in the list is not an object.
 - Two objects have the same class.
 - No builder declares the class of an object in `requires` or `uses`.
+
+`bundle()` throws it in the last case only.
 
 ### Dropping a field
 

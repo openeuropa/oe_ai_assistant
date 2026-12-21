@@ -69,15 +69,12 @@ final readonly class Options {
   }
 
   /**
-   * Returns all objects.
+   * Returns a copy that contains the given object.
    *
-   * @return list<object>
-   *   The objects in the order the caller passed them.
-   *
-   * @internal
+   * The object replaces the existing object of the same class.
    */
-  public function all(): array {
-    return array_values($this->objects);
+  public function with(object $option): self {
+    return new self([$option::class => $option] + $this->objects);
   }
 
   /**

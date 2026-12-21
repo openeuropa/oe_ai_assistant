@@ -34,7 +34,7 @@ class OptionsTest extends TestCase {
   }
 
   /**
-   * Tests that get(), has(), all() and classes() return the objects.
+   * Tests that get(), has() and classes() read the objects.
    */
   public function testAccessors(): void {
     $first = new \ArrayObject();
@@ -45,8 +45,26 @@ class OptionsTest extends TestCase {
     $this->assertNull($options->get(\SplStack::class));
     $this->assertTrue($options->has(\stdClass::class));
     $this->assertFalse($options->has(\SplStack::class));
-    $this->assertSame([$first, $second], $options->all());
     $this->assertSame([\ArrayObject::class, \stdClass::class], $options->classes());
+  }
+
+  /**
+   * Tests that with() adds or replaces an object in a copy.
+   */
+  public function testWith(): void {
+    $first = new \ArrayObject();
+    $options = Options::fromList([$first]);
+
+    $added = $options->with(new \stdClass());
+    $this->assertSame($first, $added->get(\ArrayObject::class));
+    $this->assertTrue($added->has(\stdClass::class));
+
+    $second = new \ArrayObject();
+    $this->assertSame($second, $options->with($second)->get(\ArrayObject::class));
+
+    // The original options do not change.
+    $this->assertSame($first, $options->get(\ArrayObject::class));
+    $this->assertFalse($options->has(\stdClass::class));
   }
 
 }

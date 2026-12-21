@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\schema_builder;
 
+use Drupal\schema_builder\Context\Options;
 use Drupal\schema_builder\Schema\BundleNode;
 
 /**
@@ -19,7 +20,7 @@ interface SchemaBuilderInterface {
    * @param string $bundle
    *   The bundle machine name.
    * @param list<object> $options
-   *   The option objects. They reach every context, including the contexts
+   *   The option objects. Every builder can use them, including the builders
    *   of a referenced bundle.
    *
    * @return array
@@ -38,16 +39,16 @@ interface SchemaBuilderInterface {
    *   The entity type ID.
    * @param string $bundle
    *   The bundle machine name.
-   * @param list<object> $options
-   *   The option objects. They reach every context, including the contexts
-   *   of a referenced bundle.
+   * @param \Drupal\schema_builder\Context\Options $options
+   *   The options. A builder that builds a referenced bundle passes the
+   *   options of its context.
    *
    * @return \Drupal\schema_builder\Schema\BundleNode|null
    *   The node, or NULL when the bundle is already being walked.
    *
    * @throws \InvalidArgumentException
-   *   Thrown when the list of options is not valid.
+   *   Thrown when no builder declares the class of an option.
    */
-  public function bundle(string $entityTypeId, string $bundle, array $options = []): ?BundleNode;
+  public function bundle(string $entityTypeId, string $bundle, Options $options): ?BundleNode;
 
 }
