@@ -6,24 +6,12 @@ services:
   Drupal\schema_builder\SchemaBuilder: {}
   Drupal\schema_builder\SchemaBuilderInterface: '@Drupal\schema_builder\SchemaBuilder'
 
-  # Autoconfiguration adds the event_subscriber tag to every builder below.
-  # Each builder has its own entry, because a scan of src/SchemaBuilder would
-  # load every class in it. A class whose parent is in an uninstalled module
-  # would then cause a fatal error.
-  Drupal\schema_builder\SchemaBuilder\Field\BundleKeyBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Field\FieldDescriptionBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Field\FieldStructureBuilder: {}
-
-  Drupal\schema_builder\SchemaBuilder\Item\InternalPropertyBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Item\ItemStructureBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Item\ReferenceBuilder: {}
-
-  Drupal\schema_builder\SchemaBuilder\Property\ChoiceBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Property\ConstantBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Property\CountBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Property\DataTypeBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Property\FieldSettingsBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Property\LengthBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Property\PatternBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Property\RangeBuilder: {}
-  Drupal\schema_builder\SchemaBuilder\Property\StringFormatBuilder: {}
+  Drupal\schema_builder\Plugin\FieldSchemaBuilderManager:
+    parent: default_plugin_manager
+    tags: [plugin_manager_cache_clear]
+  Drupal\schema_builder\Plugin\FieldItemSchemaBuilderManager:
+    parent: default_plugin_manager
+    tags: [plugin_manager_cache_clear]
+  Drupal\schema_builder\Plugin\PropertySchemaBuilderManager:
+    parent: default_plugin_manager
+    tags: [plugin_manager_cache_clear]

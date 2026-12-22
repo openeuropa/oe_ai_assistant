@@ -1,7 +1,7 @@
 name: 'Schema API test'
 type: module
-description: 'Test subscriber for the schema_builder spike.'
+description: 'Provides builders and options for the Schema Builder tests.'
 package: Testing
-core_version_requirement: ^11
+core_version_requirement: ^11.4
 dependencies:
   - oe_ai_assistant:schema_builder

@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\schema_builder\Attribute;
 
-use Drupal\schema_builder\Context\FieldContext;
-use Drupal\schema_builder\Context\PropertyContext;
-
 /**
  * Marks a class that builds part of the schema of one property.
  */
@@ -16,8 +13,10 @@ use Drupal\schema_builder\Context\PropertyContext;
 final class PropertySchemaBuilder extends BuilderBase {
 
   /**
-   * Class constructor.
+   * Constructs a PropertySchemaBuilder object.
    *
+   * @param string $id
+   *   The plugin ID.
    * @param string|null $entity_type
    *   The entity type to match, or NULL for any.
    * @param string|null $bundle
@@ -45,6 +44,7 @@ final class PropertySchemaBuilder extends BuilderBase {
    *   changes the node last.
    */
   public function __construct(
+    string $id,
     ?string $entity_type = NULL,
     ?string $bundle = NULL,
     ?string $field_name = NULL,
@@ -56,19 +56,7 @@ final class PropertySchemaBuilder extends BuilderBase {
     string|array|null $uses = NULL,
     float $weight = 0,
   ) {
-    parent::__construct($entity_type, $bundle, $field_name, $field_type, $constraint, $requires, $uses, $weight);
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function matches(FieldContext $context): bool {
-    if (!$context instanceof PropertyContext || !parent::matches($context)) {
-      return FALSE;
-    }
-
-    return $this->accepts($this->property_name, $context->propertyName)
-      && $this->accepts($this->data_type, $context->propertyDefinition->getDataType());
+    parent::__construct($id, $entity_type, $bundle, $field_name, $field_type, $constraint, $requires, $uses, $weight);
   }
 
 }

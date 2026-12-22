@@ -1,6 +1,0 @@
-services:
-  _defaults:
-    autoconfigure: true
-    autowire: true
-
-  Drupal\schema_builder_test_entity\SchemaBuilder\ExcludedFieldBuilder: {}

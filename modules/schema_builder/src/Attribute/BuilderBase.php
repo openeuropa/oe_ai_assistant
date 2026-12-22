@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\schema_builder\Attribute;
 
-use Drupal\schema_builder\Context\FieldContext;
+use Drupal\Component\Plugin\Attribute\Plugin;
 
 /**
  * Defines which fields a builder runs on, and when.
@@ -12,11 +12,13 @@ use Drupal\schema_builder\Context\FieldContext;
  * Every property left out matches anything, so a builder that declares only
  * a field type runs on that field type wherever it appears.
  */
-abstract class BuilderBase {
+abstract class BuilderBase extends Plugin {
 
   /**
-   * Class constructor.
+   * Constructs a BuilderBase object.
    *
+   * @param string $id
+   *   The plugin ID.
    * @param string|null $entity_type
    *   The entity type to match, or NULL for any.
    * @param string|null $bundle
@@ -38,9 +40,11 @@ abstract class BuilderBase {
    * @param float $weight
    *   Builders run from the lightest to the heaviest, so the heaviest
    *   changes the node last. Give a builder that matches one bundle a
-   *   heavier weight than one that matches every field.
+   *   heavier weight than one that matches every field. Builders with the
+   *   same weight run in the order of their IDs.
    */
   public function __construct(
+    string $id,
     public readonly ?string $entity_type = NULL,
     public readonly ?string $bundle = NULL,
     public readonly ?string $field_name = NULL,
@@ -49,61 +53,8 @@ abstract class BuilderBase {
     public readonly string|array|null $requires = NULL,
     public readonly string|array|null $uses = NULL,
     public readonly float $weight = 0,
-  ) {}
-
-  /**
-   * Checks whether the builder runs on the field in the context.
-   */
-  public function matches(FieldContext $context): bool {
-    return $this->accepts($this->entity_type, $context->entityTypeId)
-      && $this->accepts($this->bundle, $context->bundle)
-      && $this->accepts($this->field_name, $context->fieldDefinition->getName())
-      && $this->accepts($this->field_type, $context->fieldDefinition->getType())
-      && $this->hasConstraint($context)
-      && $this->hasRequiredOptions($context);
-  }
-
-  /**
-   * Returns the option classes the builder declares in "requires" and "uses".
-   *
-   * @return list<string>
-   *   The class names, without duplicates.
-   *
-   * @internal
-   */
-  public function optionClasses(): array {
-    return array_values(array_unique(array_merge((array) $this->requires, (array) $this->uses)));
-  }
-
-  /**
-   * Checks whether the caller passed every required option.
-   */
-  protected function hasRequiredOptions(FieldContext $context): bool {
-    foreach ((array) $this->requires as $class) {
-      if (!$context->options->has($class)) {
-        return FALSE;
-      }
-    }
-
-    return TRUE;
-  }
-
-  /**
-   * Checks whether the level has one of the declared constraints.
-   */
-  protected function hasConstraint(FieldContext $context): bool {
-    if ($this->constraint === NULL) {
-      return TRUE;
-    }
-
-    return array_intersect((array) $this->constraint, array_keys($context->constraints)) !== [];
-  }
-
-  /**
-   * Checks whether the declared value matches the value in the context.
-   */
-  protected function accepts(string|array|null $declared, string $actual): bool {
-    return $declared === NULL || in_array($actual, (array) $declared, TRUE);
+  ) {
+    parent::__construct($id);
   }
 
 }

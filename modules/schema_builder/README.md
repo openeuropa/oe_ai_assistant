@@ -1,8 +1,8 @@
 # Schema Builder
 
-This module describes a content entity bundle as a JSON Schema. It walks the fields of the bundle and fires an event at
-each level. The builders subscribed to those events change read-only nodes. At the end, a writer turns the nodes into
-the JSON Schema. The content of a schema depends on which builders are installed.
+This module describes a content entity bundle as a JSON Schema. It walks the fields of the bundle and runs plugins,
+called builders, at each level. The builders change read-only nodes. At the end, a writer turns the nodes into the JSON
+Schema. The content of a schema depends on which builders are installed.
 
 The schema describes **denormalization input**. It states what a payload must look like for
 `$serializer->deserialize()` to turn it back into an entity. It does not describe what the entity serializes to, and
@@ -71,17 +71,17 @@ name of its bundle, which shows the bundle a payload is for:
 
 ## The three levels
 
-`SchemaBuilder` builds the nested structure and fires one event per level.
+`SchemaBuilder` builds the nested structure and runs the builders of each level. Each level has its own plugin type.
 
-| Level | Event | Fired | Node | Context |
-|----------|-----------------------|-----------------|--------------|------------------------------------------|
-| Field | `FieldSchemaEvent` | once per field | `FieldNode` | the field definition |
-| Item | `FieldItemSchemaEvent` | once per field | `ItemNode` | the field definition |
-| Property | `PropertySchemaEvent` | once per column | `PropertyNode` | the property definition, its constraints |
+| Level | Attribute | Runs | Node | Context |
+|----------|--------------------------|-----------------|--------------|------------------------------------------|
+| Field | `FieldSchemaBuilder` | once per field | `FieldNode` | the field definition |
+| Item | `FieldItemSchemaBuilder` | once per field | `ItemNode` | the field definition |
+| Property | `PropertySchemaBuilder` | once per column | `PropertyNode` | the property definition, its constraints |
 
-A property event starts from an empty `PropertyNode`, so even the type comes from a builder.
+The property level starts from an empty `PropertyNode`, so even the type comes from a builder.
 
-The field and item events both describe one field. A field builder changes the list of items, so it can set the minimum
+The field and item levels both describe one field. A field builder changes the list of items, so it can set the minimum
 and maximum number of items or remove the field. An item builder receives all the columns of the field, so it can change
 one column among the others or remove it.
 
@@ -105,27 +105,28 @@ A node merges two changes to the same keyword:
 - `withType()`, `withConst()`, `withPattern()`, `withNotPattern()` and `withFormat()` throw a `\LogicException` when
   the keyword has a different value.
 
-A node also throws a `\LogicException` when a method names a column that does not exist. The base class of the
-builder catches the exception. It throws a new one that names the builder, the entity type, the bundle, the field and
-the column, and keeps the first exception as the previous one.
+A node also throws a `\LogicException` when a method names a column that does not exist. `SchemaBuilder` catches the
+exception. It throws a new one that names the builder, the entity type, the bundle, the field and the column, and keeps
+the first exception as the previous one.
 
 ## Writing a builder
 
-A builder is a class with an attribute that selects the fields it runs on, and one method.
+A builder is a plugin with an attribute that selects the fields it runs on, and one method.
 
 ```php
-namespace Drupal\my_module\SchemaBuilder;
+namespace Drupal\my_module\Plugin\SchemaBuilder\Property;
 
 use Drupal\schema_builder\Attribute\PropertySchemaBuilder;
 use Drupal\schema_builder\Context\PropertyContext;
+use Drupal\schema_builder\Plugin\SchemaBuilder\PropertySchemaBuilderBase;
 use Drupal\schema_builder\Schema\Format;
 use Drupal\schema_builder\Schema\PropertyNode;
-use Drupal\schema_builder\SchemaBuilder\PropertySchemaBuilderBase;
 
 /**
  * Describes the uri of a link field as a URI.
  */
 #[PropertySchemaBuilder(
+  id: 'my_module_link_uri',
   field_type: 'link',
   property_name: 'uri',
   weight: 10,
@@ -135,44 +136,39 @@ final class LinkUriBuilder extends PropertySchemaBuilderBase {
   /**
    * {@inheritdoc}
    */
-  protected function build(PropertyContext $context, PropertyNode $property): PropertyNode {
+  #[\Override]
+  public function build(PropertyContext $context, PropertyNode $property): PropertyNode {
     return $property->withFormat(Format::Uri);
   }
 
 }
 ```
 
-Pick the base class for the level you want. Each `build()` receives the context and the node of its level, and returns
-the changed node.
+Use the base class, the attribute and the folder of the level you want. Each `build()` receives the context and the node
+of its level, and returns the changed node.
 
-| Base class | `build()` |
-|-----------------------------|----------------------------------------------------|
-| `FieldSchemaBuilderBase` | `build(FieldContext, FieldNode): ?FieldNode` |
-| `FieldItemSchemaBuilderBase` | `build(ItemContext, ItemNode): ItemNode` |
-| `PropertySchemaBuilderBase` | `build(PropertyContext, PropertyNode): PropertyNode` |
+| Base class | Folder | `build()` |
+|------------------------------|-------------------------------------|------------------------------------------------------|
+| `FieldSchemaBuilderBase` | `src/Plugin/SchemaBuilder/Field` | `build(FieldContext, FieldNode): ?FieldNode` |
+| `FieldItemSchemaBuilderBase` | `src/Plugin/SchemaBuilder/Item` | `build(ItemContext, ItemNode): ItemNode` |
+| `PropertySchemaBuilderBase` | `src/Plugin/SchemaBuilder/Property` | `build(PropertyContext, PropertyNode): PropertyNode` |
 
-Builders are autowired, so add the dependencies to the constructor.
+Start the ID with the name of your module. Clear the cache after you add a builder.
 
-### Registering it
+### Dependencies
 
-Put the class under `src/SchemaBuilder/` of your module and add one line for it to your `services.yml`:
+Add the services to the constructor, after the three plugin arguments. Drupal autowires them.
 
-```yaml
-services:
-  _defaults:
-    autoconfigure: true
-    autowire: true
-
-  Drupal\my_module\SchemaBuilder\LinkUriBuilder: {}
+```php
+public function __construct(
+  array $configuration,
+  string $plugin_id,
+  array $plugin_definition,
+  private readonly LanguageManagerInterface $languageManager,
+) {
+  parent::__construct($configuration, $plugin_id, $plugin_definition);
+}
 ```
-
-Every builder base class implements `EventSubscriberInterface`, and core registers an autoconfiguration rule for it.
-`autoconfigure: true` is therefore what tags the service and subscribes the builder. Without that line the builder is
-never called and there is no error message, so check it first when a builder appears to do nothing.
-
-The module does not scan `src/SchemaBuilder/`. A scan would load every class in it while the container compiles, and a
-class whose parent is in an uninstalled module would cause a fatal error. A class with no service entry is not a
-service, so no autoconfiguration rule applies to it, and each builder needs its own line.
 
 ### Matching
 
@@ -196,6 +192,7 @@ A builder declaring a `constraint` only runs when the level has it, so it does n
 
 ```php
 #[PropertySchemaBuilder(
+  id: 'my_module_length',
   constraint: 'Length',
 )]
 ```
@@ -205,12 +202,22 @@ A builder declaring a `constraint` only runs when the level has it, so it does n
 Builders run from the lightest to the heaviest, so the heaviest changes the node last. Give a builder matching one
 bundle a heavier weight than one matching every field.
 
-Weight is a float, scaled to the integer priority the dispatcher uses. The scaling keeps three decimal places, so you
-can add a builder between two others without changing their weights. Other subscribers do not use this scale, so only
-builders may subscribe to these events.
+Weight is a float. Builders with the same weight run in the order of their IDs.
 
 The builders in this module have weights between -100 and 50. A module describing its own content type needs a weight
 above that.
+
+### Changing or removing a builder
+
+Each level has an alter hook for the plugin definitions, keyed by plugin ID: `hook_schema_builder_field_info_alter()`,
+`hook_schema_builder_item_info_alter()` and `hook_schema_builder_property_info_alter()`.
+
+```php
+#[Hook('schema_builder_item_info_alter')]
+public function itemInfoAlter(array &$definitions): void {
+  $definitions['reference']['class'] = MyReferenceBuilder::class;
+}
+```
 
 ### Options
 
@@ -221,6 +228,7 @@ A builder declares the option classes it needs in its attribute:
 
 ```php
 #[FieldSchemaBuilder(
+  id: 'my_module_import',
   requires: Import::class,
   uses: FormMode::class,
 )]
@@ -298,8 +306,8 @@ Drupal defines the limits of a value in three places. A builder can read all thr
 
 ## Things to know
 
-A builder may read the account, which makes the schema differ from one editor to the next. This module caches
-nothing, so a caller that caches a schema has to work out the cache contexts its own builders need.
+A builder may read the account, which makes the schema differ from one editor to the next. This module does not
+cache schemas, so a caller that caches a schema has to work out the cache contexts its own builders need.
 
 `SchemaBuilderInterface::bundle()` returns the node of a bundle, or NULL when the bundle is already being walked.
 `get()` returns an empty array in that case. This prevents an endless loop when a bundle refers to itself.

@@ -62,6 +62,7 @@ class SchemaBuilderTest extends KernelTestBase {
   /**
    * {@inheritdoc}
    */
+  #[\Override]
   protected function setUp(): void {
     parent::setUp();
 
@@ -198,6 +199,9 @@ class SchemaBuilderTest extends KernelTestBase {
 
   /**
    * Returns the schema of the oe_news bundle.
+   *
+   * @return array
+   *   The JSON Schema.
    */
   private function schema(): array {
     return $this->container->get('Drupal\schema_builder\SchemaBuilderInterface')->get('node', 'oe_news');
@@ -223,11 +227,11 @@ class SchemaBuilderTest extends KernelTestBase {
   /**
    * Tests that a module can add a keyword that SchemaBuilder does not set.
    *
-   * The schema_builder_test module subscribes to PropertySchemaEvent and sets
-   * the format of the uri property of a link field. Nothing in schema_builder
-   * mentions link fields.
+   * The schema_builder_test module has a property builder that sets the format
+   * of the uri property of a link field. Nothing in schema_builder mentions
+   * link fields.
    */
-  public function testSubscriberAddsItsOwnKeyword(): void {
+  public function testModuleAddsItsOwnKeyword(): void {
     $this->createField('field_source', 'link', 'Source');
 
     $schema = $this->schema();
@@ -240,6 +244,15 @@ class SchemaBuilderTest extends KernelTestBase {
 
   /**
    * Creates a field on the oe_news bundle.
+   *
+   * @param string $name
+   *   The field machine name.
+   * @param string $type
+   *   The field type.
+   * @param string $label
+   *   The field label.
+   * @param array $settings
+   *   The field settings.
    */
   private function createField(string $name, string $type, string $label, array $settings = []): void {
     FieldStorageConfig::create([
