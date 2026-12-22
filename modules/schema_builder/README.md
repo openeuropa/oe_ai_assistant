@@ -31,6 +31,24 @@ drush schema-builder:dump hero --entity-type=paragraph
 drush schema-builder:dump oe_news --out=/tmp/oe_news.json
 ```
 
+To see which builder set each keyword, add `--trace`. The command then prints the changes instead of the schema:
+
+```
+drush schema-builder:dump oe_news --trace
+
+node:oe_news title
+  items.properties.value.type = "string" [data_type, weight -10]
+  items.properties.value.maxLength = 255 [length, weight 0]
+```
+
+In code, pass a `Drupal\schema_builder\Trace\SchemaTrace` as an option and read its entries afterwards:
+
+```php
+$trace = new SchemaTrace();
+$schema = $this->schemaBuilder->get('node', 'oe_news', [$trace]);
+$entries = $trace->getEntries();
+```
+
 ## The result
 
 A required, single-valued string field with a maximum length looks like this in the schema:

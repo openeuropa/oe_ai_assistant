@@ -24,6 +24,7 @@ use Drupal\schema_builder\Schema\ItemNode;
 use Drupal\schema_builder\Schema\JsonSchemaWriter;
 use Drupal\schema_builder\Schema\PropertyNode;
 use Drupal\schema_builder\Schema\SchemaConflictException;
+use Drupal\schema_builder\Trace\SchemaTrace;
 
 /**
  * Walks an entity bundle and runs the builders on each field, item and column.
@@ -89,6 +90,7 @@ final class SchemaBuilder implements SchemaBuilderInterface {
       $this->fieldBuilders->getOptionClasses(),
       $this->itemBuilders->getOptionClasses(),
       $this->propertyBuilders->getOptionClasses(),
+      [SchemaTrace::class],
     );
 
     foreach ($options->classes() as $class) {
@@ -241,7 +243,10 @@ final class SchemaBuilder implements SchemaBuilderInterface {
     FieldNode|ItemNode|PropertyNode $node,
   ): FieldNode|ItemNode|PropertyNode|null {
     try {
-      return $builder->build($context, $node);
+      $changed = $builder->build($context, $node);
+      $context->option(SchemaTrace::class)?->record($builder, $context, $node, $changed);
+
+      return $changed;
     }
     catch (SchemaConflictException $e) {
       // An error from a referenced bundle already names its builder and field.
