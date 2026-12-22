@@ -78,6 +78,8 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
     // so neither group was quietly carried over from draft 1.0 instead of
     // being redrafted.
     $this->assertSame([
+      'langcode' => [['value' => 'en']],
+      'type' => [['target_id' => 'oe_news']],
       'title' => [['value' => 'T2']],
       'field_teaser' => [['value' => 'S2']],
       'field_content_paragraphs' => [
@@ -177,6 +179,8 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
     // main_fields was redrafted; field_content_paragraphs kept the seed
     // draft's own value rather than being reset or redrafted.
     $this->assertSame([
+      'langcode' => [['value' => 'en']],
+      'type' => [['target_id' => 'oe_news']],
       'title' => [['value' => 'T2']],
       'field_teaser' => [['value' => 'S2']],
       'field_content_paragraphs' => [
@@ -421,7 +425,8 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
   /**
    * The main_fields answer the seed draft of a news article is built from.
    */
-  private const MAIN_FIELDS = '{"title": [{"value": "T"}], "field_teaser": [{"value": "S"}]}';
+  private const MAIN_FIELDS = '{"langcode": [{"value": "en"}], "type": [{"target_id": "oe_news"}],'
+    . ' "title": [{"value": "T"}], "field_teaser": [{"value": "S"}]}';
 
   /**
    * The seed draft's paragraphs answer, matching the text block schema.
@@ -432,7 +437,8 @@ class AmendingTurnTest extends AiEditorialSessionKernelTestBase {
   /**
    * The amendment's main_fields answer, distinct from the seed draft's.
    */
-  private const AMENDED_MAIN_FIELDS = '{"title": [{"value": "T2"}], "field_teaser": [{"value": "S2"}]}';
+  private const AMENDED_MAIN_FIELDS = '{"langcode": [{"value": "en"}], "type": [{"target_id": "oe_news"}],'
+    . ' "title": [{"value": "T2"}], "field_teaser": [{"value": "S2"}]}';
 
   /**
    * The amendment's paragraphs answer, distinct from the seed draft's.

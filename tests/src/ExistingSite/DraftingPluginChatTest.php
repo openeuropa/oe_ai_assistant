@@ -255,7 +255,9 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
       ],
     ));
     MockAiProvider::enqueue(new MockResponse(
-      text: '{"title": [{"value": "T2"}], "field_teaser": [{"value": "S2"}]}',
+      text: '{"langcode": [{"value": "en"}], "type": [{"target_id": "oe_news"}],'
+        . ' "moderation_state": [{"value": "draft"}],'
+        . ' "title": [{"value": "T2"}], "field_teaser": [{"value": "S2"}]}',
     ));
     MockAiProvider::enqueue(new MockResponse(
       text: '{"field_content_paragraphs": [{"field_text_body": [{"value": "<p>B2</p>"}],'
@@ -300,6 +302,9 @@ class DraftingPluginChatTest extends DraftingPluginTestBase {
     $this->assertSame('drafted', $amendedFieldsEvents[0]['data']['status']);
     $this->assertSame('', $amendedFieldsEvents[0]['data']['error']);
     $this->assertSame([
+      'langcode' => [['value' => 'en']],
+      'type' => [['target_id' => 'oe_news']],
+      'moderation_state' => [['value' => 'draft']],
       'title' => [['value' => 'T2']],
       'field_teaser' => [['value' => 'S2']],
       'field_content_paragraphs' => [
