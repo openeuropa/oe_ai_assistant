@@ -1,0 +1,17 @@
+services:
+  _defaults:
+    autoconfigure: true
+    autowire: true
+
+  Drupal\schema_builder\SchemaBuilder: {}
+  Drupal\schema_builder\SchemaBuilderInterface: '@Drupal\schema_builder\SchemaBuilder'
+
+  Drupal\schema_builder\Plugin\FieldSchemaBuilderManager:
+    parent: default_plugin_manager
+    tags: [plugin_manager_cache_clear]
+  Drupal\schema_builder\Plugin\FieldItemSchemaBuilderManager:
+    parent: default_plugin_manager
+    tags: [plugin_manager_cache_clear]
+  Drupal\schema_builder\Plugin\PropertySchemaBuilderManager:
+    parent: default_plugin_manager
+    tags: [plugin_manager_cache_clear]

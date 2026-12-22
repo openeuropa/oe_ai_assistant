@@ -1,0 +1,138 @@
+{
+    "type": "object",
+    "properties": {
+        "id": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                },
+                "additionalProperties": false,
+                "required": [
+                    "value"
+                ]
+            },
+            "maxItems": 1,
+            "description": "ID"
+        },
+        "uuid": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "format": "uuid"
+                    }
+                },
+                "additionalProperties": false,
+                "required": [
+                    "value"
+                ]
+            },
+            "maxItems": 1,
+            "description": "UUID"
+        },
+        "langcode": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "string",
+                        "maxLength": 12
+                    }
+                },
+                "additionalProperties": false,
+                "required": [
+                    "value"
+                ]
+            },
+            "maxItems": 1,
+            "description": "Language"
+        },
+        "type": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "const": "alpha"
+                    }
+                },
+                "additionalProperties": false,
+                "required": [
+                    "value"
+                ]
+            },
+            "maxItems": 1,
+            "minItems": 1,
+            "description": "Test entity bundle"
+        },
+        "name": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "string",
+                        "maxLength": 64
+                    }
+                },
+                "additionalProperties": false,
+                "required": [
+                    "value"
+                ]
+            },
+            "maxItems": 1,
+            "description": "The name of the test entity."
+        },
+        "created": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483648
+                    }
+                },
+                "additionalProperties": false,
+                "required": [
+                    "value"
+                ]
+            },
+            "maxItems": 1,
+            "description": "Time the entity was created"
+        },
+        "user_id": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "target_id": {
+                        "type": "integer"
+                    }
+                },
+                "additionalProperties": false,
+                "required": [
+                    "target_id"
+                ]
+            },
+            "maxItems": 1,
+            "description": "The ID of the associated user."
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "type"
+    ]
+}
